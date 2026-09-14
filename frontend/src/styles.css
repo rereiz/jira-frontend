@@ -81,6 +81,12 @@ main { overflow: auto; padding: 0 12px 24px; }
 .panel dt { color: var(--muted); }
 .panel dd { margin: 0; }
 .panel h3 { font-size: 14px; margin: 16px 0 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.action { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.action .label .x { border: none; background: none; padding: 0 0 0 2px; color: var(--muted); cursor: pointer; }
+.action input { width: 90px; padding: 1px 6px; font-size: 11px; }
+.commentbox { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.commentbox textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 6px; resize: vertical; }
+.commentbox div { display: flex; gap: 8px; align-items: center; }
 .comment { margin-bottom: 14px; }
 .comment header { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
 .rich { font-size: 13px; overflow-wrap: anywhere; }

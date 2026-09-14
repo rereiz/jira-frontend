@@ -129,7 +129,7 @@ export default function App() {
         )}
         {!results.isFetching && issues.length === 0 && !results.error && <p className="center muted">No issues match.</p>}
       </main>
-      {selectedKey && <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} />}
+      {selectedKey && <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} />}
     </div>
   )
 }

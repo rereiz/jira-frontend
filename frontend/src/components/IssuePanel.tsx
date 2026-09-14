@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchComments, fetchIssue, type Sprint } from '../api'
+import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
+import { AssigneeSelect, CommentBox, LabelEditor, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
 
-type Props = { issueKey: string; onClose: () => void; sprintField?: string; site: string }
+type Props = { issueKey: string; onClose: () => void; sprintField?: string; site: string; meta: Meta }
 
-export default function IssuePanel({ issueKey, onClose, sprintField, site }: Props) {
+export default function IssuePanel({ issueKey, onClose, sprintField, site, meta }: Props) {
   const issue = useQuery({ queryKey: ['issue', issueKey], queryFn: () => fetchIssue(issueKey) })
   const comments = useQuery({ queryKey: ['comments', issueKey], queryFn: () => fetchComments(issueKey) })
 
@@ -18,22 +19,24 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site }: Pro
       <header>
         <a href={`${site}/browse/${issueKey}`} target="_blank" rel="noreferrer">{issueKey}</a>
         <span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span>
+        <TransitionSelect issue={issue.data} />
         <button type="button" className="link" onClick={onClose} title="Close (Esc)">✕</button>
       </header>
       <h2>{f.summary}</h2>
       <dl>
         <dt>Type</dt><dd>{f.issuetype.name}</dd>
-        <dt>Assignee</dt><dd>{f.assignee?.displayName ?? <span className="muted">Unassigned</span>}</dd>
+        <dt>Assignee</dt><dd><AssigneeSelect issue={issue.data} meta={meta} /></dd>
         <dt>Reporter</dt><dd>{f.reporter?.displayName}</dd>
         <dt>Priority</dt><dd>{f.priority?.name}</dd>
         {f.parent && <><dt>Parent</dt><dd>{f.parent.key} {f.parent.fields.summary}</dd></>}
         {sprints.length > 0 && <><dt>Sprint</dt><dd>{sprints.map((s) => s.name).join(', ')}</dd></>}
-        {f.labels.length > 0 && <><dt>Labels</dt><dd className="labels">{f.labels.map((l) => <span key={l} className="label">{l}</span>)}</dd></>}
+        <dt>Labels</dt><dd><LabelEditor issue={issue.data} meta={meta} /></dd>
         <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
         <dt>Updated</dt><dd title={new Date(f.updated).toLocaleString()}>{ago(f.updated)} ago</dd>
       </dl>
       <section className="rich" dangerouslySetInnerHTML={{ __html: issue.data.renderedFields?.description || '<p class="muted">No description</p>' }} />
       <h3>Comments {comments.data && <span className="muted">({comments.data.comments.length})</span>}</h3>
+      <CommentBox issue={issue.data} />
       {comments.data?.comments.map((c) => (
         <article key={c.id} className="comment">
           <header><span className="avatar">{initials(c.author.displayName)}</span> {c.author.displayName} <span className="muted">{ago(c.created)} ago</span></header>

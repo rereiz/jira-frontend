@@ -116,3 +116,21 @@ export const rankIssues = (keys: string[], plan: RankPlan) =>
 /** Order of the given issue keys by Jira rank, ascending. */
 export const fetchRankOrder = async (keys: string[]) =>
   keys.length ? (await search(`key in (${keys.join(', ')}) ORDER BY Rank ASC`, undefined)).issues.map((i) => i.key) : []
+
+// --- Phase 2: quick edits -------------------------------------------------
+
+export type Transition = { id: string; name: string; to: Status }
+export const fetchTransitions = (key: string) => jira<{ transitions: Transition[] }>(`rest/api/3/issue/${key}/transitions`)
+export const doTransition = (key: string, id: string) =>
+  jira<void>(`rest/api/3/issue/${key}/transitions`, { method: 'POST', body: JSON.stringify({ transition: { id } }) })
+
+export const assignableForIssue = (key: string) =>
+  jira<User[]>(`rest/api/3/user/assignable/search?issueKey=${encodeURIComponent(key)}&maxResults=100`)
+export const setAssignee = (key: string, accountId: string | null) =>
+  jira<void>(`rest/api/3/issue/${key}/assignee`, { method: 'PUT', body: JSON.stringify({ accountId }) })
+
+export const editLabels = (key: string, op: 'add' | 'remove', label: string) =>
+  jira<void>(`rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify({ update: { labels: [{ [op]: label }] } }) })
+
+export const addComment = (key: string, body: unknown) =>
+  jira<Comment>(`rest/api/3/issue/${key}/comment`, { method: 'POST', body: JSON.stringify({ body }) })
