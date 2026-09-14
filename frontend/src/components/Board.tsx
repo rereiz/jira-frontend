@@ -1,0 +1,167 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
+import { matchesQuick, pickTransition, placeIssues } from '../board'
+import { initials } from './ResultList'
+
+type Props = {
+  meta: Meta
+  sprintField?: string
+  boardId: number | undefined
+  onBoardChange: (id: number) => void
+  selectedKey: string | null
+  onSelect: (key: string) => void
+  promptFor: (key: string, summary: string) => string
+}
+
+export default function Board({ meta, sprintField, boardId, onBoardChange, selectedKey, onSelect, promptFor }: Props) {
+  const qc = useQueryClient()
+  const boards = useQuery({ queryKey: ['boards'], queryFn: fetchBoards, staleTime: 30 * 60_000 })
+  const config = useQuery({ queryKey: ['boardConfig', boardId], queryFn: () => fetchBoardConfig(boardId!), enabled: !!boardId, staleTime: 30 * 60_000 })
+  const sprints = useQuery({ queryKey: ['boardSprints', boardId], queryFn: () => fetchBoardSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
+  const [sprintChoice, setSprintChoice] = useState<number | null>(null)
+  const active = sprints.data?.find((s) => s.state === 'active')
+  const sprintId = sprints.data && sprints.data.length > 0 ? (sprintChoice && sprints.data.some((s) => s.id === sprintChoice) ? sprintChoice : active?.id ?? sprints.data[0].id) : null
+  const issues = useQuery({
+    queryKey: ['boardIssues', boardId, sprintId, sprintField],
+    queryFn: () => fetchBoardIssues(boardId!, sprintId, sprintField),
+    enabled: !!boardId && sprints.data !== undefined,
+    staleTime: 30_000,
+  })
+
+  const [text, setText] = useState('')
+  const [assignee, setAssignee] = useState(() => meta.myself.accountId)
+  const [drag, setDrag] = useState<{ key: string; column: number } | null>(null)
+  const [over, setOver] = useState<{ column: number; key?: string } | null>(null)
+  const [moved, setMoved] = useState<Record<string, number>>({}) // optimistic: key -> column index until refetch
+
+  useEffect(() => { if (!issues.isFetching) setMoved({}) }, [issues.isFetching, issues.data])
+
+  const move = useMutation({
+    mutationFn: async ({ issue, column }: { issue: Issue; column: number }) => {
+      const target = placed!.columns[column]
+      const { transitions } = await fetchTransitions(issue.key)
+      const t = pickTransition(transitions, target.statusIds)
+      if (!t) throw new Error(`${issue.key}: no transition from "${issue.fields.status.name}" to ${target.statusNames.map((n) => `"${n}"`).join(' or ')}`)
+      await doTransition(issue.key, t.id)
+    },
+    onMutate: ({ issue, column }) => setMoved((m) => ({ ...m, [issue.key]: column })),
+    onError: (_e, { issue }) => setMoved((m) => { const { [issue.key]: _, ...rest } = m; return rest }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['boardIssues'] }), qc.invalidateQueries({ queryKey: ['search'] })]),
+  })
+  const rank = useMutation({
+    mutationFn: ({ key, plan }: { key: string; plan: RankPlan }) => rankIssues([key], plan),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['boardIssues'] }),
+  })
+
+  const statusesById = new Map(meta.statuses.map((s) => [s.id, s]))
+  const placed = config.data && issues.data ? placeIssues(config.data, issues.data, statusesById) : undefined
+  if (placed) {
+    for (const [key, col] of Object.entries(moved)) {
+      for (const c of placed.columns) {
+        const idx = c.issues.findIndex((i) => i.key === key)
+        if (idx >= 0 && c !== placed.columns[col]) { placed.columns[col].issues.unshift(c.issues.splice(idx, 1)[0]); break }
+      }
+    }
+  }
+  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, text, assignee))
+  const me = meta.myself.accountId
+  const assignees = [...new Map((issues.data ?? []).flatMap((i) => (i.fields.assignee ? [[i.fields.assignee.accountId, i.fields.assignee]] : [])) as [string, NonNullable<Issue['fields']['assignee']>][]).values()]
+    .filter((u) => u.accountId !== me)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+
+  const onDrop = (column: number, targetKey?: string) => {
+    if (!drag || !placed) return
+    const issue = placed.columns[drag.column].issues.find((i) => i.key === drag.key)
+    if (!issue) return
+    if (column !== drag.column) move.mutate({ issue, column })
+    else if (targetKey && targetKey !== drag.key) {
+      const keys = placed.columns[column].issues.map((i) => i.key)
+      const from = keys.indexOf(drag.key), to = keys.indexOf(targetKey)
+      rank.mutate({ key: drag.key, plan: to < from ? { before: targetKey } : { after: targetKey } })
+    }
+    setDrag(null); setOver(null)
+  }
+
+  return (
+    <div className="board">
+      <div className="boardbar">
+        <select value={boardId ?? ''} onChange={(e) => onBoardChange(Number(e.target.value))}>
+          {!boardId && <option value="">Choose a board…</option>}
+          {boards.data?.map((b) => <option key={b.id} value={b.id}>{b.location?.projectKey ? `${b.location.projectKey} · ` : ''}{b.name}</option>)}
+        </select>
+        {sprints.data && sprints.data.length > 0 && (
+          <select value={sprintId ?? ''} onChange={(e) => setSprintChoice(Number(e.target.value))}>
+            {sprints.data.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.state})</option>)}
+          </select>
+        )}
+        <input placeholder="Quick filter…" value={text} onChange={(e) => setText(e.target.value)} />
+        <select value={assignee} onChange={(e) => setAssignee(e.target.value)} title="Show cards assigned to">
+          <option value="any">Assignee: anyone</option>
+          <option value={me}>Me</option>
+          <option value="unassigned">Unassigned</option>
+          {assignees.length > 0 && (
+            <optgroup label="On this board">
+              {assignees.map((u) => <option key={u.accountId} value={u.accountId}>{u.displayName}</option>)}
+            </optgroup>
+          )}
+        </select>
+        <span className="muted">
+          {issues.isFetching ? 'Loading…' : issues.data ? `${issues.data.length} issues` : ''}
+          {move.isPending && ' · moving…'}
+          {placed && placed.unmapped.length > 0 && ` · ${placed.unmapped.length} in statuses not on this board`}
+        </span>
+        {(move.error || rank.error || issues.error || config.error) && <span className="error">{String(move.error ?? rank.error ?? issues.error ?? config.error)}</span>}
+      </div>
+      {active?.goal && sprintId === active.id && <p className="muted small goal">Sprint goal: {active.goal}</p>}
+      {placed && (
+        <div className="columns">
+          {placed.columns.map((c, ci) => (
+            <section
+              key={c.name}
+              className={over?.column === ci && drag?.column !== ci ? 'column drop-target' : 'column'}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over?.column !== ci || over.key) setOver({ column: ci }) } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}
+              onDrop={(e) => { e.preventDefault(); onDrop(ci, over?.key) }}
+            >
+              <header title={c.statusNames.join(', ')}>{c.name} <span className="muted">{visible(c.issues).length}</span></header>
+              <div className="cards">
+                {visible(c.issues).map((i) => {
+                  const f = i.fields
+                  return (
+                    <article
+                      key={i.key}
+                      className={[i.key === selectedKey && 'selected', over?.key === i.key && drag?.column === ci && drag.key !== i.key && 'drop-target', moved[i.key] !== undefined && 'pending'].filter(Boolean).join(' ')}
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.setData('text/plain', promptFor(i.key, f.summary)); e.dataTransfer.effectAllowed = 'copyMove'; setDrag({ key: i.key, column: ci }) }}
+                      onDragEnd={() => { setDrag(null); setOver(null) }}
+                      onDragOver={(e) => { if (drag && drag.column === ci) { e.preventDefault(); e.stopPropagation(); setOver({ column: ci, key: i.key }) } }}
+                      onDrop={(e) => { if (drag && drag.column === ci) { e.preventDefault(); e.stopPropagation(); onDrop(ci, i.key) } }}
+                      onClick={() => onSelect(i.key)}
+                    >
+                      <div className="cardtop">
+                        {f.issuetype.iconUrl && <img src={f.issuetype.iconUrl} alt={f.issuetype.name} title={f.issuetype.name} />}
+                        <span className="key">{i.key}</span>
+                        {f.priority?.iconUrl && <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} />}
+                        {f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="avatar empty" title="Unassigned">–</span>}
+                      </div>
+                      <div className="summary">{f.summary}</div>
+                      {(f.parent || f.labels.length > 0) && (
+                        <div className="cardmeta">
+                          {f.parent && <span className="epic" title={f.parent.key}>{f.parent.fields.summary}</span>}
+                          {f.labels.map((l) => <span key={l} className="label">{l}</span>)}
+                        </div>
+                      )}
+                      {c.statusNames.length > 1 && f.status.name.toLowerCase() !== c.name.toLowerCase() && <div className="muted small">{f.status.name}</div>}
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {!boardId && <p className="center muted">Choose a board to start.</p>}
+    </div>
+  )
+}

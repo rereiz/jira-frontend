@@ -195,3 +195,45 @@ export function splitActive(assignable: User[], active: User[]): { active: User[
   const activeIds = new Set(shown.map((u) => u.accountId))
   return { active: shown, others: assignable.filter((u) => !activeIds.has(u.accountId) && isActiveHuman(u)) }
 }
+
+// --- Board ---------------------------------------------------------------
+
+export type Board = { id: number; name: string; type: string; location?: { projectKey?: string; projectName?: string } }
+export type BoardConfig = {
+  id: number
+  name: string
+  type: string
+  columnConfig: { columns: { name: string; statuses: { id: string }[] }[] }
+  filter?: { id: string }
+}
+
+export async function fetchBoards(): Promise<Board[]> {
+  const out: Board[] = []
+  for (let startAt = 0; ; startAt += 50) {
+    const page = await jira<{ values: Board[]; isLast: boolean }>(`rest/agile/1.0/board?startAt=${startAt}&maxResults=50`)
+    out.push(...page.values)
+    if (page.isLast || page.values.length === 0) break
+  }
+  return out.sort((a, b) => (a.location?.projectKey ?? '').localeCompare(b.location?.projectKey ?? '') || a.name.localeCompare(b.name))
+}
+
+export const fetchBoardConfig = (boardId: number) => jira<BoardConfig>(`rest/agile/1.0/board/${boardId}/configuration`)
+
+/** Sprints of a board; [] when the board has no sprint support (kanban). */
+export const fetchBoardSprints = (boardId: number) =>
+  fetchSprints(boardId).then((r) => r.values).catch((e) => (e instanceof JiraError && e.status === 400 ? [] : Promise.reject(e)))
+
+/** Issues on a board (rank order): the given sprint's, or for boards without sprints everything not done long ago. */
+export async function fetchBoardIssues(boardId: number, sprintId: number | null, sprintField: string | undefined, maxIssues = 500): Promise<Issue[]> {
+  const fields = (sprintField ? [...BASE_FIELDS, sprintField] : BASE_FIELDS).join(',')
+  const base = sprintId
+    ? `rest/agile/1.0/board/${boardId}/sprint/${sprintId}/issue?fields=${fields}`
+    : `rest/agile/1.0/board/${boardId}/issue?fields=${fields}&jql=${encodeURIComponent('statusCategory != Done OR resolved >= -14d')}`
+  const out: Issue[] = []
+  for (let startAt = 0; startAt < maxIssues; startAt += 100) {
+    const page = await jira<{ issues: Issue[]; total?: number }>(`${base}&startAt=${startAt}&maxResults=100`)
+    out.push(...page.issues)
+    if (page.issues.length < 100) break
+  }
+  return out
+}

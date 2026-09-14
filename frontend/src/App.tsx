@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { approximateCount, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
+import Board from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
 import FilterBar from './components/FilterBar'
@@ -17,6 +18,8 @@ export default function App() {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [template, setTemplate] = useState(loadTemplate)
   const [creating, setCreating] = useState(false)
+  const [view, setView] = useState<'list' | 'board'>(() => (localStorage.getItem('jira-front.view') === 'board' ? 'board' : 'list'))
+  const switchView = (v: 'list' | 'board') => { setView(v); localStorage.setItem('jira-front.view', v) }
   const [views, setViews] = useState<SavedView[]>(loadViews)
   const textRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
@@ -97,7 +100,7 @@ export default function App() {
         copyText(promptFor(selectedKey, summary))
         return
       }
-      if (e.key === 'j' || e.key === 'k') {
+      if ((e.key === 'j' || e.key === 'k') && view === 'list') {
         const idx = selectedKey ? ordered.indexOf(selectedKey) : -1
         const next = ordered[Math.min(ordered.length - 1, Math.max(0, idx + (e.key === 'j' ? 1 : -1)))]
         if (next) {
@@ -108,7 +111,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ordered, selectedKey, site, issues, template, creating])
+  }, [ordered, selectedKey, site, issues, template, creating, view])
 
   const updateViews = (next: SavedView[]) => { saveViews(next); setViews(next) }
 
@@ -117,6 +120,24 @@ export default function App() {
 
   return (
     <div className={selectedKey || creating ? 'app with-panel' : 'app'}>
+      <div className="viewswitch">
+        <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => switchView('list')}>List</button>
+        <button type="button" className={view === 'board' ? 'on' : ''} onClick={() => switchView('board')}>Board</button>
+      </div>
+      {view === 'board' ? (
+        <main>
+          <Board
+            meta={meta.data}
+            sprintField={sprintField}
+            boardId={boardId}
+            onBoardChange={(id) => { setBoardId(id); localStorage.setItem('jira-front.boardId', String(id)) }}
+            selectedKey={selectedKey}
+            onSelect={setSelectedKey}
+            promptFor={promptFor}
+          />
+        </main>
+      ) : (
+      <>
       <FilterBar
         filter={filter}
         onChange={setFilter}
@@ -176,6 +197,8 @@ export default function App() {
         )}
         {!results.isFetching && issues.length === 0 && !results.error && <p className="center muted">No issues match.</p>}
       </main>
+      </>
+      )}
       {creating ? (
         <CreateIssue
           meta={meta.data}
