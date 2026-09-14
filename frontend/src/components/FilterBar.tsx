@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type RefObject } from 'react'
-import { assignableUsers, fetchProjectStatuses, type Issue, type Meta, type Sprint } from '../api'
+import { assignableUsers, fetchActiveAssignees, fetchProjectStatuses, splitActive, type Issue, type Meta, type Sprint } from '../api'
 import { CATEGORY_NAMES, defaultFilter, type FilterState, type OrderField, type StatusCategory } from '../jql'
 import type { SavedView } from '../views'
 import MultiSelect, { type Option } from './MultiSelect'
@@ -43,12 +43,23 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
   const [jqlDraft, setJqlDraft] = useState(jql)
   useEffect(() => setJqlDraft(jql), [jql])
 
-  const users = useQuery({
+  // Assignee choices: people actually holding issues in the selected projects (or in the projects of the
+  // loaded results when none is selected), then everyone else assignable in the first selected project.
+  const assigneeProjects = filter.projects.length ? [...filter.projects].sort() : [...new Set(issues.map((i) => i.fields.project.key))].sort()
+  const active = useQuery({
+    queryKey: ['activeAssignees', assigneeProjects],
+    queryFn: () => fetchActiveAssignees(assigneeProjects),
+    enabled: assigneeProjects.length > 0,
+    staleTime: 10 * 60_000,
+  })
+  const assignable = useQuery({
     queryKey: ['assignable', filter.projects[0]],
     queryFn: () => assignableUsers(filter.projects[0]),
     enabled: filter.projects.length > 0,
     staleTime: 10 * 60_000,
   })
+  const people = splitActive(assignable.data ?? [], active.data ?? [])
+  const allPeople = [...people.active, ...people.others]
 
   const projectOptions: Option[] = [...meta.projects]
     .sort((a, b) => (PINNED.indexOf(b.key) + 1 || -99) - (PINNED.indexOf(a.key) + 1 || -99) || a.key.localeCompare(b.key))
@@ -98,7 +109,7 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
   const assigneeValue = typeof filter.assignee === 'object' ? `u:${filter.assignee.accountId}` : filter.assignee
   const onAssignee = (v: string) => {
     if (v.startsWith('u:')) {
-      const u = users.data?.find((u) => u.accountId === v.slice(2))
+      const u = allPeople.find((u) => u.accountId === v.slice(2))
       if (u) set('assignee', { accountId: u.accountId, displayName: u.displayName })
     } else set('assignee', v as 'any' | 'me' | 'unassigned')
   }
@@ -141,10 +152,19 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
           <option value="any">Assignee: any</option>
           <option value="me">Assignee: me</option>
           <option value="unassigned">Unassigned</option>
-          {typeof filter.assignee === 'object' && !users.data?.some((u) => u.accountId === (filter.assignee as { accountId: string }).accountId) && (
+          {typeof filter.assignee === 'object' && !allPeople.some((u) => u.accountId === (filter.assignee as { accountId: string }).accountId) && (
             <option value={assigneeValue}>{filter.assignee.displayName}</option>
           )}
-          {users.data?.map((u) => <option key={u.accountId} value={`u:${u.accountId}`}>{u.displayName}</option>)}
+          {people.active.length > 0 && (
+            <optgroup label={`Active in ${assigneeProjects.join(', ')}`}>
+              {people.active.map((u) => <option key={u.accountId} value={`u:${u.accountId}`}>{u.displayName}</option>)}
+            </optgroup>
+          )}
+          {people.others.length > 0 && (
+            <optgroup label="Other assignable">
+              {people.others.map((u) => <option key={u.accountId} value={`u:${u.accountId}`}>{u.displayName}</option>)}
+            </optgroup>
+          )}
         </select>
         <MultiSelect label="Project" options={projectOptions} selected={filter.projects} onChange={(v) => set('projects', v)} />
         <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} />

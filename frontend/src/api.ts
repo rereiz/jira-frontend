@@ -26,7 +26,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export const jira = <T>(path: string, init?: RequestInit) => request<T>(`/api/jira/${path}`, init)
 
 export type Named = { id: string; name: string; iconUrl?: string }
-export type User = { accountId: string; displayName: string; avatarUrls?: Record<string, string> }
+export type User = { accountId: string; displayName: string; avatarUrls?: Record<string, string>; active?: boolean; accountType?: string }
 export type Status = Named & { statusCategory: { key: 'new' | 'indeterminate' | 'done'; name: string; colorName: string } }
 export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; goal?: string }
 export type Field = { id: string; name: string; schema?: { type: string; custom?: string } }
@@ -160,3 +160,31 @@ export const fetchCreateFields = (project: string, issueTypeId: string) =>
   jira<{ fields: (FieldMeta & { fieldId: string })[] }>(`rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes/${issueTypeId}?maxResults=200`)
 export const createIssue = (fields: Record<string, unknown>) =>
   jira<{ id: string; key: string }>('rest/api/3/issue', { method: 'POST', body: JSON.stringify({ fields }) })
+
+/** People who are assigned issues in the given projects (most recently updated first, up to `maxIssues`). */
+export async function fetchActiveAssignees(projects: string[], maxIssues = 500): Promise<User[]> {
+  if (!projects.length) return []
+  const jql = `project in (${projects.map((p) => `"${p}"`).join(', ')}) AND assignee is not EMPTY AND updated >= -365d ORDER BY updated DESC`
+  const seen = new Map<string, User>()
+  let nextPageToken: string | undefined
+  for (let fetched = 0; fetched < maxIssues; ) {
+    const page = await jira<SearchPage>('rest/api/3/search/jql', {
+      method: 'POST',
+      body: JSON.stringify({ jql, maxResults: 100, nextPageToken, fields: ['assignee'] }),
+    })
+    for (const i of page.issues) {
+      const a = i.fields.assignee
+      if (a && a.active !== false && (a.accountType ?? 'atlassian') === 'atlassian') seen.set(a.accountId, a)
+    }
+    fetched += page.issues.length
+    if (page.isLast || !page.nextPageToken || page.issues.length === 0) break
+    nextPageToken = page.nextPageToken
+  }
+  return [...seen.values()].sort((a, b) => a.displayName.localeCompare(b.displayName))
+}
+
+/** `users` split into those in `active` (first) and the rest, for optgroup rendering. */
+export function splitActive(users: User[], active: User[]): { active: User[]; others: User[] } {
+  const ids = new Set(active.map((u) => u.accountId))
+  return { active, others: users.filter((u) => !ids.has(u.accountId)) }
+}

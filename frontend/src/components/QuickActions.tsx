@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { addComment, assignableForIssue, doTransition, editLabels, fetchTransitions, setAssignee, type Issue, type Meta } from '../api'
+import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchTransitions, setAssignee, splitActive, type Issue, type Meta } from '../api'
 import { textToAdf } from '../adf'
 
 type Props = { issue: Issue; meta: Meta }
@@ -35,15 +35,26 @@ export function TransitionSelect({ issue }: { issue: Issue }) {
 
 export function AssigneeSelect({ issue, meta }: Props) {
   const users = useQuery({ queryKey: ['assignable-issue', issue.key], queryFn: () => assignableForIssue(issue.key), staleTime: 10 * 60_000 })
+  const active = useQuery({ queryKey: ['activeAssignees', [issue.fields.project.key]], queryFn: () => fetchActiveAssignees([issue.fields.project.key]), staleTime: 10 * 60_000 })
+  const people = splitActive(users.data ?? [], active.data ?? [])
   const assign = useEdit(issue.key, (accountId: string | null) => setAssignee(issue.key, accountId))
   const current = issue.fields.assignee?.accountId ?? ''
-  const known = users.data?.some((u) => u.accountId === current)
+  const known = [...people.active, ...people.others].some((u) => u.accountId === current)
   return (
     <span className="action">
       <select value={current} disabled={assign.isPending} onChange={(e) => assign.mutate(e.target.value || null)}>
         <option value="">Unassigned</option>
         {issue.fields.assignee && !known && <option value={current}>{issue.fields.assignee.displayName}</option>}
-        {users.data?.map((u) => <option key={u.accountId} value={u.accountId}>{u.displayName}</option>)}
+        {people.active.length > 0 && (
+          <optgroup label={`Active in ${issue.fields.project.key}`}>
+            {people.active.map((u) => <option key={u.accountId} value={u.accountId}>{u.displayName}</option>)}
+          </optgroup>
+        )}
+        {people.others.length > 0 && (
+          <optgroup label="Other assignable">
+            {people.others.map((u) => <option key={u.accountId} value={u.accountId}>{u.displayName}</option>)}
+          </optgroup>
+        )}
       </select>
       {current !== meta.myself.accountId && (
         <button type="button" className="link" disabled={assign.isPending} onClick={() => assign.mutate(meta.myself.accountId)}>assign to me</button>
