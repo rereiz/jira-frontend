@@ -140,3 +140,8 @@ export const fetchEpics = (projects: string[]) =>
   projects.length
     ? search(`project in (${projects.map((p) => `"${p}"`).join(', ')}) AND issuetype = Epic AND resolution is EMPTY ORDER BY Rank ASC`, undefined)
     : Promise.resolve({ issues: [], isLast: true } as SearchPage)
+
+/** Issue types of a project with the statuses each can be in (workflow-scoped). */
+export type IssueTypeWithStatus = Named & { subtask: boolean; statuses: Status[] }
+export const fetchProjectStatuses = (project: string) =>
+  jira<IssueTypeWithStatus[]>(`rest/api/3/project/${encodeURIComponent(project)}/statuses`)

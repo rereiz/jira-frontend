@@ -1,13 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
+import { copyText } from '../prompt'
 import { AssigneeSelect, CommentBox, LabelEditor, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
 
-type Props = { issueKey: string; onClose: () => void; sprintField?: string; site: string; meta: Meta }
+type Props = {
+  issueKey: string
+  onClose: () => void
+  sprintField?: string
+  site: string
+  meta: Meta
+  promptFor: (key: string, summary: string) => string
+}
 
-export default function IssuePanel({ issueKey, onClose, sprintField, site, meta }: Props) {
+export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, promptFor }: Props) {
   const issue = useQuery({ queryKey: ['issue', issueKey], queryFn: () => fetchIssue(issueKey) })
   const comments = useQuery({ queryKey: ['comments', issueKey], queryFn: () => fetchComments(issueKey) })
+  const [copied, setCopied] = useState(false)
+  const copyPrompt = async (summary: string) => {
+    await copyText(promptFor(issueKey, summary))
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
 
   if (issue.isLoading) return <aside className="panel"><p className="muted">Loading {issueKey}…</p></aside>
   if (issue.error || !issue.data) return <aside className="panel"><p className="error">{String(issue.error)}</p></aside>
@@ -20,6 +35,9 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta 
         <a href={`${site}/browse/${issueKey}`} target="_blank" rel="noreferrer">{issueKey}</a>
         <span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span>
         <TransitionSelect issue={issue.data} />
+        <button type="button" title="Copy a Claude Code prompt for this ticket (or drag the row into a terminal)" onClick={() => copyPrompt(f.summary)}>
+          {copied ? 'Copied' : 'Copy prompt'}
+        </button>
         <button type="button" className="link" onClick={onClose} title="Close (Esc)">✕</button>
       </header>
       <h2>{f.summary}</h2>

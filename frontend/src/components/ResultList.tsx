@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Issue, RankPlan, Sprint } from '../api'
+import { copyText } from '../prompt'
 
 export type GroupBy = 'none' | 'status' | 'sprint' | 'epic'
 export const GROUP_LABELS: Record<GroupBy, string> = { none: 'No grouping', status: 'Status category', sprint: 'Sprint', epic: 'Epic' }
@@ -55,6 +56,7 @@ type Props = {
   site: string
   canRank: boolean
   onRank: (keys: string[], plan: RankPlan) => void
+  promptFor: (key: string, summary: string) => string
   selected: Set<string>
   onToggle: (key: string) => void
   onToggleAll: () => void
@@ -62,10 +64,16 @@ type Props = {
 
 type Drag = { kind: 'issue' | 'epic'; key: string; group: string }
 
-export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, selected, onToggle, onToggleAll }: Props) {
+export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, promptFor, selected, onToggle, onToggleAll }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const copyPrompt = async (key: string, summary: string) => {
+    await copyText(promptFor(key, summary))
+    setCopiedKey(key)
+    setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1200)
+  }
   const toggle = (name: string) => {
     const next = new Set(collapsed)
     next.has(name) ? next.delete(name) : next.add(name)
@@ -74,29 +82,30 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
 
   const epicKeys = groups.map((g) => g.key).filter((k): k is string => !!k)
   const canDropOn = (target: Drag) => drag !== null && drag.kind === target.kind && drag.group === target.group && drag.key !== target.key
-  const dragProps = (target: Drag, keys: string[]) =>
-    canRank
-      ? {
-          draggable: true,
-          onDragStart: (e: React.DragEvent) => {
-            e.dataTransfer.setData('text/plain', target.key) // Firefox refuses to start a drag without data
-            e.dataTransfer.effectAllowed = 'move'
-            setDrag(target)
-          },
-          onDragEnd: () => { setDrag(null); setOver(null) },
-          onDragOver: (e: React.DragEvent) => {
-            if (canDropOn(target)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(target.key) }
-          },
-          onDragLeave: () => setOver(null),
-          onDrop: (e: React.DragEvent) => {
-            e.preventDefault()
-            if (!drag || !canDropOn(target)) return
-            const plan = dropPlan(keys, keys.indexOf(drag.key), keys.indexOf(target.key))
-            if (plan) onRank([drag.key], plan)
-            setDrag(null); setOver(null)
-          },
-        }
-      : {}
+  // Rows are always draggable: the drag carries the Claude Code prompt as text/plain, so dropping a row on a
+  // terminal pastes it. Dropping inside the list re-ranks, but only while sorted by rank.
+  const dragProps = (target: Drag, keys: string[], summary: string) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData('text/plain', promptFor(target.key, summary))
+      e.dataTransfer.effectAllowed = 'copyMove'
+      setDrag(target)
+    },
+    onDragEnd: () => { setDrag(null); setOver(null) },
+    ...(canRank && {
+      onDragOver: (e: React.DragEvent) => {
+        if (canDropOn(target)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(target.key) }
+      },
+      onDragLeave: () => setOver(null),
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault()
+        if (!drag || !canDropOn(target)) return
+        const plan = dropPlan(keys, keys.indexOf(drag.key), keys.indexOf(target.key))
+        if (plan) onRank([drag.key], plan)
+        setDrag(null); setOver(null)
+      },
+    }),
+  })
   const cls = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ')
 
   return (
@@ -113,7 +122,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
             <tr
               className={cls('group', over === g.key && 'drop-target')}
               onClick={() => toggle(g.name)}
-              {...(g.key ? dragProps({ kind: 'epic', key: g.key, group: 'epics' }, epicKeys) : {})}
+              {...(g.key ? dragProps({ kind: 'epic', key: g.key, group: 'epics' }, epicKeys, g.name.slice(g.key.length + 1)) : {})}
             >
               <td colSpan={9}>{collapsed.has(g.name) ? '▸' : '▾'} {g.name} <span className="muted">({g.issues.length})</span></td>
             </tr>
@@ -126,7 +135,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                 className={cls(i.key === selectedKey && 'selected', selected.has(i.key) && 'checked', over === i.key && 'drop-target')}
                 onClick={() => onSelect(i.key)}
                 data-key={i.key}
-                {...dragProps({ kind: 'issue', key: i.key, group: g.name }, g.issues.map((x) => x.key))}
+                {...dragProps({ kind: 'issue', key: i.key, group: g.name }, g.issues.map((x) => x.key), f.summary)}
               >
                 <td className="check" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={selected.has(i.key)} onChange={() => onToggle(i.key)} />
@@ -134,13 +143,21 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                 <td className="key">
                   {f.issuetype.iconUrl && <img src={f.issuetype.iconUrl} alt={f.issuetype.name} title={f.issuetype.name} />}
                   <a href={`${site}/browse/${i.key}`} target="_blank" rel="noreferrer" draggable={false} onClick={(e) => e.stopPropagation()}>{i.key}</a>
+                  <button
+                    type="button"
+                    className={copiedKey === i.key ? 'copy done' : 'copy'}
+                    title="Copy Claude Code prompt for this ticket"
+                    onClick={(e) => { e.stopPropagation(); copyPrompt(i.key, f.summary) }}
+                  >
+                    {copiedKey === i.key ? '✓ copied' : '⧉ prompt'}
+                  </button>
                 </td>
                 <td className="summary">{f.summary}{f.parent && <span className="muted"> · {f.parent.fields.summary}</span>}</td>
                 <td><span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span></td>
                 <td>{f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="muted">—</span>}</td>
                 <td>{f.priority?.iconUrl ? <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} /> : f.priority?.name}</td>
                 <td className="labels">{f.labels.map((l) => <span key={l} className="label">{l}</span>)}</td>
-                <td className="muted">{currentSprint(i, sprintField)?.name}</td>
+                <td className="muted sprint">{currentSprint(i, sprintField)?.name}</td>
                 <td className="muted" title={new Date(f.updated).toLocaleString()}>{ago(f.updated)}</td>
               </tr>
             )

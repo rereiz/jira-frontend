@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { approximateCount, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
+import { approximateCount, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
 import BulkBar from './components/BulkBar'
 import FilterBar from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
 import { countJql, defaultFilter, toJql, type FilterState } from './jql'
+import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
 import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
 
 export default function App() {
@@ -13,6 +14,7 @@ export default function App() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [groupBy, setGroupBy] = useState<GroupBy>('none')
   const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [template, setTemplate] = useState(loadTemplate)
   const [views, setViews] = useState<SavedView[]>(loadViews)
   const textRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
@@ -22,6 +24,11 @@ export default function App() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => fetchMeta(), staleTime: 10 * 60_000 })
   const sprintField = meta.data ? sprintFieldId(meta.data) : undefined
   const site = meta.data ? new URL(meta.data.myself.self).origin : ''
+  const promptFor = (key: string, summary: string) => renderPrompt(template, { key, summary, url: `${site}/browse/${key}` })
+  const editTemplate = () => {
+    const next = prompt('Prompt template. Placeholders: {key} {summary} {url}', template)
+    if (next !== null) { saveTemplate(next); setTemplate(next.trim() ? next : loadTemplate()) }
+  }
 
   const { jql, bounded } = toJql(filter)
   const results = useInfiniteQuery({
@@ -52,7 +59,20 @@ export default function App() {
     setChecked((prev) => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next })
   const toggleAll = () => setChecked((prev) => (ordered.every((k) => prev.has(k)) ? new Set() : new Set(ordered)))
 
-  const boardId = useMemo(() => issues.map((i) => currentSprint(i, sprintField)?.boardId).find(Boolean), [issues, sprintField])
+  // Epic filter options: open epics in the selected projects, else in the projects of the loaded issues.
+  const epicProjects = useMemo(
+    () => (filter.projects.length ? [...filter.projects].sort() : [...new Set(issues.map((i) => i.fields.project.key))].sort()),
+    [filter.projects, issues],
+  )
+  const epics = useQuery({ queryKey: ['epics', epicProjects], queryFn: () => fetchEpics(epicProjects), enabled: epicProjects.length > 0, staleTime: 5 * 60_000 })
+
+  // Board id for the named-sprint list: taken from the first sprint seen in results and remembered, so the
+  // list stays available when the current results have no sprints (e.g. the "No sprint" filter).
+  const [boardId, setBoardId] = useState<number | undefined>(() => Number(localStorage.getItem('jira-front.boardId')) || undefined)
+  useEffect(() => {
+    const seen = issues.map((i) => currentSprint(i, sprintField)?.boardId).find(Boolean)
+    if (seen && seen !== boardId) { setBoardId(seen); localStorage.setItem('jira-front.boardId', String(seen)) }
+  }, [issues, sprintField, boardId])
   const sprints = useQuery({ queryKey: ['sprints', boardId], queryFn: () => fetchSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
 
   useEffect(() => {
@@ -68,6 +88,11 @@ export default function App() {
       if (e.key === '/') { e.preventDefault(); textRef.current?.focus(); return }
       if (e.key === 'o' && selectedKey) { window.open(`${site}/browse/${selectedKey}`, '_blank'); return }
       if (e.key === 'x' && selectedKey) { toggleChecked(selectedKey); return }
+      if (e.key === 'c' && selectedKey) {
+        const summary = issues.find((i) => i.key === selectedKey)?.fields.summary ?? ''
+        copyText(promptFor(selectedKey, summary))
+        return
+      }
       if (e.key === 'j' || e.key === 'k') {
         const idx = selectedKey ? ordered.indexOf(selectedKey) : -1
         const next = ordered[Math.min(ordered.length - 1, Math.max(0, idx + (e.key === 'j' ? 1 : -1)))]
@@ -79,7 +104,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ordered, selectedKey, site])
+  }, [ordered, selectedKey, site, issues, template])
 
   const updateViews = (next: SavedView[]) => { saveViews(next); setViews(next) }
 
@@ -95,6 +120,8 @@ export default function App() {
         jql={jql}
         bounded={bounded}
         sprints={(sprints.data?.values ?? []) as Sprint[]}
+        epics={epics.data?.issues ?? []}
+        issues={issues}
         views={views}
         onSaveView={(name) => updateViews([...views.filter((v) => v.name !== name), { name, filter }])}
         onDeleteView={(name) => updateViews(views.filter((v) => v.name !== name))}
@@ -116,7 +143,10 @@ export default function App() {
               Sort by rank to reorder
             </button>
           )}
-          <span className="muted keys">j/k move · Enter open · x select · o open in Jira · / search</span>
+          <span className="muted keys">
+            j/k move · Enter open · x select · c copy prompt · o open in Jira · / search ·{' '}
+            <button type="button" className="link" onClick={editTemplate}>prompt template</button>
+          </span>
         </div>
         {results.error && <p className="error">{String(results.error)}</p>}
         {rank.error && <p className="error">Re-rank failed: {String(rank.error)}</p>}
@@ -129,6 +159,7 @@ export default function App() {
           site={site}
           canRank={canRank}
           onRank={(keys, plan) => rank.mutate({ keys, plan })}
+          promptFor={promptFor}
           selected={checked}
           onToggle={toggleChecked}
           onToggleAll={toggleAll}
@@ -140,7 +171,7 @@ export default function App() {
         )}
         {!results.isFetching && issues.length === 0 && !results.error && <p className="center muted">No issues match.</p>}
       </main>
-      {selectedKey && <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} />}
+      {selectedKey && <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} promptFor={promptFor} />}
     </div>
   )
 }

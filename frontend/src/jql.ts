@@ -10,6 +10,7 @@ export type FilterState = {
   statusCategories: StatusCategory[]
   statuses: string[]
   issueTypes: string[]
+  epics: string[] // parent epic keys; 'none' = no parent
   sprint: SprintFilter
   labels: string[]
   labelsMode: 'any' | 'all'
@@ -27,6 +28,7 @@ export const defaultFilter: FilterState = {
   statusCategories: [],
   statuses: [],
   issueTypes: [],
+  epics: [],
   sprint: 'any',
   labels: [],
   labelsMode: 'any',
@@ -67,6 +69,11 @@ export function toJql(s: FilterState): { jql: string; bounded: boolean } {
   else if (s.statusCategories.length)
     restrictive.push(`statusCategory in ${list(s.statusCategories.map((c) => CATEGORY_NAMES[c]))}`)
   if (s.issueTypes.length) other.push(`issuetype in ${list(s.issueTypes)}`)
+  if (s.epics.length) {
+    const keys = s.epics.filter((k) => k !== 'none')
+    const parts = [...(keys.length ? [`parent in ${list(keys)}`] : []), ...(s.epics.includes('none') ? ['parent is EMPTY'] : [])]
+    restrictive.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0])
+  }
   if (s.sprint === 'active') restrictive.push('sprint in openSprints()')
   else if (s.sprint === 'future') restrictive.push('sprint in futureSprints()')
   else if (s.sprint === 'none') other.push('sprint is EMPTY')

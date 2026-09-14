@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type RefObject } from 'react'
-import { assignableUsers, type Meta, type Sprint } from '../api'
+import { assignableUsers, fetchProjectStatuses, type Issue, type Meta, type Sprint } from '../api'
 import { CATEGORY_NAMES, defaultFilter, type FilterState, type OrderField, type StatusCategory } from '../jql'
 import type { SavedView } from '../views'
 import MultiSelect, { type Option } from './MultiSelect'
@@ -12,6 +12,8 @@ type Props = {
   jql: string
   bounded: boolean
   sprints: Sprint[]
+  epics: Issue[]
+  issues: Issue[] // currently loaded results, used to rank label suggestions
   views: SavedView[]
   onSaveView: (name: string) => void
   onDeleteView: (name: string) => void
@@ -26,7 +28,7 @@ function uniqBy<T>(xs: T[], key: (x: T) => string): T[] {
   return xs.filter((x) => !seen.has(key(x)) && seen.add(key(x)))
 }
 
-export default function FilterBar({ filter, onChange, meta, jql, bounded, sprints, views, onSaveView, onDeleteView, textRef }: Props) {
+export default function FilterBar({ filter, onChange, meta, jql, bounded, sprints, epics, issues, views, onSaveView, onDeleteView, textRef }: Props) {
   const set = <K extends keyof FilterState>(k: K, v: FilterState[K]) => onChange({ ...filter, [k]: v })
   const raw = filter.raw !== null
 
@@ -52,10 +54,27 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
     .sort((a, b) => (PINNED.indexOf(b.key) + 1 || -99) - (PINNED.indexOf(a.key) + 1 || -99) || a.key.localeCompare(b.key))
     .map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))
 
-  const statusOptions: Option[] = [
-    ...(Object.keys(CATEGORY_NAMES) as StatusCategory[]).map((c) => ({ value: `cat:${c}`, label: CATEGORY_NAMES[c], group: 'Category' })),
-    ...uniqBy(meta.statuses, (s) => s.name).map((s) => ({ value: `st:${s.name}`, label: s.name, group: 'Status' })),
-  ]
+  // Statuses and issue types scoped to the selected projects' workflows; all of Jira's when no project is selected.
+  const projectMeta = useQuery({
+    queryKey: ['projectStatuses', [...filter.projects].sort()],
+    queryFn: async () => (await Promise.all(filter.projects.map(fetchProjectStatuses))).flat(),
+    enabled: filter.projects.length > 0,
+    staleTime: 10 * 60_000,
+  })
+  const scoped = filter.projects.length > 0 ? projectMeta.data : undefined
+  const statuses = scoped ? scoped.flatMap((t) => t.statuses) : meta.statuses
+  const issueTypes = scoped ?? meta.issueTypes
+  const keepSelected = (opts: Option[], selected: string[], prefix = '') =>
+    [...opts, ...selected.filter((v) => !opts.some((o) => o.value === v)).map((v) => ({ value: v, label: v.slice(prefix.length), group: 'Selected' }))]
+
+  const statusOptions: Option[] = keepSelected(
+    [
+      ...(Object.keys(CATEGORY_NAMES) as StatusCategory[]).map((c) => ({ value: `cat:${c}`, label: `${CATEGORY_NAMES[c]} (category)`, group: 'Category' })),
+      ...uniqBy(statuses, (s) => s.name).map((s) => ({ value: `st:${s.name}`, label: s.name, group: 'Status' })),
+    ],
+    filter.statuses.map((s) => `st:${s}`),
+    'st:',
+  )
   const statusSelected = [...filter.statusCategories.map((c) => `cat:${c}`), ...filter.statuses.map((s) => `st:${s}`)]
   const onStatus = (vals: string[]) =>
     onChange({
@@ -64,8 +83,17 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
       statuses: vals.filter((v) => v.startsWith('st:')).map((v) => v.slice(3)),
     })
 
-  const typeOptions: Option[] = uniqBy(meta.issueTypes, (t) => t.name).map((t) => ({ value: t.name, label: t.name }))
-  const labelOptions: Option[] = meta.labels.map((l) => ({ value: l, label: l }))
+  const typeOptions: Option[] = keepSelected(uniqBy(issueTypes, (t) => t.name).map((t) => ({ value: t.name, label: t.name })), filter.issueTypes)
+  const inResults = new Set(issues.flatMap((i) => i.fields.labels))
+  const labelOptions: Option[] = [
+    ...meta.labels.filter((l) => inResults.has(l)).map((l) => ({ value: l, label: l, group: 'In results' })),
+    ...meta.labels.filter((l) => !inResults.has(l)).map((l) => ({ value: l, label: l, group: 'All labels' })),
+  ]
+  const epicOptions: Option[] = [
+    { value: 'none', label: 'No epic', group: 'Special' },
+    ...epics.map((e) => ({ value: e.key, label: `${e.key} · ${e.fields.summary}`, group: 'Epics' })),
+    ...filter.epics.filter((k) => k !== 'none' && !epics.some((e) => e.key === k)).map((k) => ({ value: k, label: k, group: 'Epics' })),
+  ]
 
   const assigneeValue = typeof filter.assignee === 'object' ? `u:${filter.assignee.accountId}` : filter.assignee
   const onAssignee = (v: string) => {
@@ -121,6 +149,7 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
         <MultiSelect label="Project" options={projectOptions} selected={filter.projects} onChange={(v) => set('projects', v)} />
         <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} />
         <MultiSelect label="Type" options={typeOptions} selected={filter.issueTypes} onChange={(v) => set('issueTypes', v)} />
+        <MultiSelect label="Epic" options={epicOptions} selected={filter.epics} onChange={(v) => set('epics', v)} />
         <select value={sprintValue} onChange={(e) => onSprint(e.target.value)}>
           <option value="any">Sprint: any</option>
           <option value="active">Active sprint</option>

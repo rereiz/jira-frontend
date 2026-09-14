@@ -40,6 +40,12 @@ describe('toJql', () => {
     expect(toJql(f({ sprint: 'none', projects: ['QD'] })).jql).toBe('project in ("QD") AND sprint is EMPTY ORDER BY updated DESC')
   })
 
+  it('epic variants', () => {
+    expect(toJql(f({ epics: ['QD-1', 'QD-2'] })).jql).toBe('parent in ("QD-1", "QD-2") ORDER BY updated DESC')
+    expect(toJql(f({ epics: ['none'] })).jql).toBe('parent is EMPTY ORDER BY updated DESC')
+    expect(toJql(f({ epics: ['QD-1', 'none'] })).jql).toBe('(parent in ("QD-1") OR parent is EMPTY) ORDER BY updated DESC')
+  })
+
   it('assignee variants', () => {
     expect(toJql(f({ assignee: 'me' })).jql).toBe('assignee = currentUser() ORDER BY updated DESC')
     expect(toJql(f({ assignee: 'unassigned' })).jql).toBe('assignee is EMPTY ORDER BY updated DESC')
