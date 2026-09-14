@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { textToAdf } from './adf'
+import { adfToText, textToAdf } from './adf'
 
 const p = (...parts: unknown[]) => ({ type: 'paragraph', content: parts })
 const t = (s: string) => ({ type: 'text', text: s })
@@ -31,5 +31,19 @@ describe('textToAdf', () => {
   it('handles empty and CRLF input', () => {
     expect(textToAdf('').content).toEqual([])
     expect(textToAdf('a\r\nb').content).toEqual([p(t('a'), br, t('b'))])
+  })
+})
+
+describe('adfToText', () => {
+  it('round-trips what textToAdf produces', () => {
+    for (const sample of ['one\ntwo\n\nthree', '- a\n- b\n\nafter', '```sql\nselect 1;\n```\n\ndone', 'plain']) {
+      expect(adfToText(textToAdf(sample))).toBe(sample)
+    }
+  })
+  it('returns empty for missing docs and null for unsupported content', () => {
+    expect(adfToText(null)).toBe('')
+    expect(adfToText({ type: 'doc', version: 1, content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'x' }] }] })).toBeNull()
+    expect(adfToText({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'strong' }] }] }] })).toBeNull()
+    expect(adfToText({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'mention', attrs: { id: '1' } }] }] })).toBeNull()
   })
 })

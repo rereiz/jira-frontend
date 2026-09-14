@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { approximateCount, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
 import BulkBar from './components/BulkBar'
+import CreateIssue from './components/CreateIssue'
 import FilterBar from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
@@ -15,6 +16,7 @@ export default function App() {
   const [groupBy, setGroupBy] = useState<GroupBy>('none')
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [template, setTemplate] = useState(loadTemplate)
+  const [creating, setCreating] = useState(false)
   const [views, setViews] = useState<SavedView[]>(loadViews)
   const textRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
@@ -81,11 +83,13 @@ export default function App() {
       const typing = t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'
       if (e.key === 'Escape') {
         if (typing) t.blur()
+        else if (creating) setCreating(false)
         else setSelectedKey(null)
         return
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === '/') { e.preventDefault(); textRef.current?.focus(); return }
+      if (e.key === 'n') { setCreating(true); return }
       if (e.key === 'o' && selectedKey) { window.open(`${site}/browse/${selectedKey}`, '_blank'); return }
       if (e.key === 'x' && selectedKey) { toggleChecked(selectedKey); return }
       if (e.key === 'c' && selectedKey) {
@@ -104,7 +108,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ordered, selectedKey, site, issues, template])
+  }, [ordered, selectedKey, site, issues, template, creating])
 
   const updateViews = (next: SavedView[]) => { saveViews(next); setViews(next) }
 
@@ -112,7 +116,7 @@ export default function App() {
   if (meta.error || !meta.data) return <main className="center error">Cannot reach backend: {String(meta.error)}</main>
 
   return (
-    <div className={selectedKey ? 'app with-panel' : 'app'}>
+    <div className={selectedKey || creating ? 'app with-panel' : 'app'}>
       <FilterBar
         filter={filter}
         onChange={setFilter}
@@ -143,8 +147,9 @@ export default function App() {
               Sort by rank to reorder
             </button>
           )}
+          <button type="button" onClick={() => setCreating(true)} title="New issue (n)">+ New issue</button>
           <span className="muted keys">
-            j/k move · Enter open · x select · c copy prompt · o open in Jira · / search ·{' '}
+            j/k move · Enter open · x select · c copy prompt · o open in Jira · n new · / search ·{' '}
             <button type="button" className="link" onClick={editTemplate}>prompt template</button>
           </span>
         </div>
@@ -171,7 +176,17 @@ export default function App() {
         )}
         {!results.isFetching && issues.length === 0 && !results.error && <p className="center muted">No issues match.</p>}
       </main>
-      {selectedKey && <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} promptFor={promptFor} />}
+      {creating ? (
+        <CreateIssue
+          meta={meta.data}
+          sprints={(sprints.data?.values ?? []) as Sprint[]}
+          defaultProject={filter.projects[0] ?? issues[0]?.fields.project.key ?? meta.data.projects[0]?.key ?? ''}
+          onCreated={(key) => { setCreating(false); setSelectedKey(key) }}
+          onCancel={() => setCreating(false)}
+        />
+      ) : selectedKey && (
+        <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} allSprints={(sprints.data?.values ?? []) as Sprint[]} promptFor={promptFor} />
+      )}
     </div>
   )
 }

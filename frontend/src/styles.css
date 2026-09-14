@@ -106,3 +106,14 @@ main { overflow: auto; padding: 0 12px 24px; }
 .rich pre { background: var(--soft); padding: 8px; overflow: auto; border-radius: 3px; }
 .rich table { border-collapse: collapse; }
 .rich td, .rich th { border: 1px solid var(--line); padding: 3px 6px; }
+
+.editlink { display: block; margin: 0 0 8px; padding: 0; }
+.editform { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
+.editform > label { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: start; }
+.editform > label > span:first-child { color: var(--muted); padding-top: 4px; }
+.editform > label.dirty > span:first-child { color: var(--accent); font-weight: 600; }
+.editform input, .editform select, .editform textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 3px 8px; }
+.editform textarea { resize: vertical; font-size: 12px; }
+.editform .ms-btn { width: 100%; text-align: left; }
+.formactions { display: flex; gap: 10px; align-items: center; }
+.small { font-size: 12px; }

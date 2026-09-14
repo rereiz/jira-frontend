@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
 import { copyText } from '../prompt'
+import EditIssue from './EditIssue'
 import { AssigneeSelect, CommentBox, LabelEditor, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
 
@@ -11,13 +12,15 @@ type Props = {
   sprintField?: string
   site: string
   meta: Meta
+  allSprints: Sprint[]
   promptFor: (key: string, summary: string) => string
 }
 
-export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, promptFor }: Props) {
+export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, allSprints, promptFor }: Props) {
   const issue = useQuery({ queryKey: ['issue', issueKey], queryFn: () => fetchIssue(issueKey) })
   const comments = useQuery({ queryKey: ['comments', issueKey], queryFn: () => fetchComments(issueKey) })
   const [copied, setCopied] = useState(false)
+  const [editing, setEditing] = useState(false)
   const copyPrompt = async (summary: string) => {
     await copyText(promptFor(issueKey, summary))
     setCopied(true)
@@ -52,7 +55,14 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
         <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
         <dt>Updated</dt><dd title={new Date(f.updated).toLocaleString()}>{ago(f.updated)} ago</dd>
       </dl>
-      <section className="rich" dangerouslySetInnerHTML={{ __html: issue.data.renderedFields?.description || '<p class="muted">No description</p>' }} />
+      {editing ? (
+        <EditIssue issue={issue.data} meta={meta} sprints={allSprints} site={site} onClose={() => setEditing(false)} />
+      ) : (
+        <>
+          <button type="button" className="link editlink" onClick={() => setEditing(true)}>Edit fields…</button>
+          <section className="rich" dangerouslySetInnerHTML={{ __html: issue.data.renderedFields?.description || '<p class="muted">No description</p>' }} />
+        </>
+      )}
       <h3>Comments {comments.data && <span className="muted">({comments.data.comments.length})</span>}</h3>
       <CommentBox issue={issue.data} />
       {comments.data?.comments.map((c) => (

@@ -43,3 +43,44 @@ export function textToAdf(input: string): Node {
   }
   return { type: 'doc', version: 1, content } as Node
 }
+
+/** Inverse of textToAdf for documents it could have produced. Returns null when the document contains
+ *  anything else (marks, mentions, headings, tables…), so rich content is never silently flattened. */
+export function adfToText(doc: unknown): string | null {
+  const d = doc as Node | null | undefined
+  if (!d) return ''
+  if (d.type !== 'doc') return null
+  const blocks: string[] = []
+  for (const node of d.content ?? []) {
+    if (node.type === 'paragraph') {
+      const line = inline(node.content ?? [])
+      if (line === null) return null
+      blocks.push(line)
+    } else if (node.type === 'bulletList') {
+      const items: string[] = []
+      for (const li of node.content ?? []) {
+        if (li.type !== 'listItem' || (li.content ?? []).length !== 1 || li.content![0].type !== 'paragraph') return null
+        const line = inline(li.content![0].content ?? [])
+        if (line === null || line.includes('\n')) return null
+        items.push(`- ${line}`)
+      }
+      blocks.push(items.join('\n'))
+    } else if (node.type === 'codeBlock') {
+      const parts = node.content ?? []
+      if (parts.some((p) => p.type !== 'text' || (p as { marks?: unknown[] }).marks)) return null
+      const lang = (node.attrs?.language as string | undefined) ?? ''
+      blocks.push('```' + lang + '\n' + parts.map((p) => p.text).join('') + '\n```')
+    } else return null
+  }
+  return blocks.join('\n\n')
+}
+
+function inline(nodes: Node[]): string | null {
+  let out = ''
+  for (const n of nodes) {
+    if (n.type === 'text' && !(n as { marks?: unknown[] }).marks) out += n.text ?? ''
+    else if (n.type === 'hardBreak') out += '\n'
+    else return null
+  }
+  return out
+}

@@ -145,3 +145,18 @@ export const fetchEpics = (projects: string[]) =>
 export type IssueTypeWithStatus = Named & { subtask: boolean; statuses: Status[] }
 export const fetchProjectStatuses = (project: string) =>
   jira<IssueTypeWithStatus[]>(`rest/api/3/project/${encodeURIComponent(project)}/statuses`)
+
+// --- Phase 3: field editing and creation ---------------------------------
+
+import type { FieldMeta, Payload } from './fields'
+
+export const fetchEditMeta = (key: string) => jira<{ fields: Record<string, FieldMeta> }>(`rest/api/3/issue/${key}/editmeta`)
+export const updateIssue = (key: string, body: Payload) => jira<void>(`rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify(body) })
+
+export type CreateIssueType = Named & { subtask: boolean; hierarchyLevel?: number }
+export const fetchCreateTypes = (project: string) =>
+  jira<{ issueTypes: CreateIssueType[] }>(`rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes?maxResults=100`)
+export const fetchCreateFields = (project: string, issueTypeId: string) =>
+  jira<{ fields: (FieldMeta & { fieldId: string })[] }>(`rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes/${issueTypeId}?maxResults=200`)
+export const createIssue = (fields: Record<string, unknown>) =>
+  jira<{ id: string; key: string }>('rest/api/3/issue', { method: 'POST', body: JSON.stringify({ fields }) })
