@@ -1,0 +1,135 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { approximateCount, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
+import FilterBar from './components/FilterBar'
+import IssuePanel from './components/IssuePanel'
+import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
+import { countJql, defaultFilter, toJql, type FilterState } from './jql'
+import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
+
+export default function App() {
+  const [filter, setFilter] = useState<FilterState>(() => filterFromUrl() ?? defaultFilter)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const [views, setViews] = useState<SavedView[]>(loadViews)
+  const textRef = useRef<HTMLInputElement>(null)
+  const queryClient = useQueryClient()
+
+  useEffect(() => filterToUrl(filter), [filter])
+
+  const meta = useQuery({ queryKey: ['meta'], queryFn: () => fetchMeta(), staleTime: 10 * 60_000 })
+  const sprintField = meta.data ? sprintFieldId(meta.data) : undefined
+  const site = meta.data ? new URL(meta.data.myself.self).origin : ''
+
+  const { jql, bounded } = toJql(filter)
+  const results = useInfiniteQuery({
+    queryKey: ['search', jql, sprintField],
+    queryFn: ({ pageParam }) => search(jql, sprintField, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.isLast ? undefined : last.nextPageToken),
+    enabled: !!meta.data,
+  })
+  const count = useQuery({ queryKey: ['count', jql], queryFn: () => approximateCount(countJql(jql)), enabled: !!meta.data })
+
+  const issues = useMemo(() => results.data?.pages.flatMap((p) => p.issues) ?? [], [results.data])
+  const parentKeys = useMemo(() => [...new Set(issues.map((i) => i.fields.parent?.key).filter((k): k is string => !!k))].sort(), [issues])
+  const epicOrder = useQuery({
+    queryKey: ['rankOrder', parentKeys],
+    queryFn: () => fetchRankOrder(parentKeys),
+    enabled: groupBy === 'epic' && parentKeys.length > 0,
+  })
+  const groups = useMemo(() => groupIssues(issues, groupBy, sprintField, epicOrder.data), [issues, groupBy, sprintField, epicOrder.data])
+  const canRank = /ORDER BY\s+Rank\s+ASC$/i.test(jql)
+  const rank = useMutation({
+    mutationFn: ({ keys, plan }: { keys: string[]; plan: RankPlan }) => rankIssues(keys, plan),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ['search'] }), queryClient.invalidateQueries({ queryKey: ['rankOrder'] })]),
+  })
+  const ordered = useMemo(() => groups.flatMap((g) => g.issues.map((i) => i.key)), [groups])
+
+  const boardId = useMemo(() => issues.map((i) => currentSprint(i, sprintField)?.boardId).find(Boolean), [issues, sprintField])
+  const sprints = useQuery({ queryKey: ['sprints', boardId], queryFn: () => fetchSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      const typing = t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'
+      if (e.key === 'Escape') {
+        if (typing) t.blur()
+        else setSelectedKey(null)
+        return
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === '/') { e.preventDefault(); textRef.current?.focus(); return }
+      if (e.key === 'o' && selectedKey) { window.open(`${site}/browse/${selectedKey}`, '_blank'); return }
+      if (e.key === 'j' || e.key === 'k') {
+        const idx = selectedKey ? ordered.indexOf(selectedKey) : -1
+        const next = ordered[Math.min(ordered.length - 1, Math.max(0, idx + (e.key === 'j' ? 1 : -1)))]
+        if (next) {
+          setSelectedKey(next)
+          document.querySelector(`tr[data-key="${next}"]`)?.scrollIntoView({ block: 'nearest' })
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ordered, selectedKey, site])
+
+  const updateViews = (next: SavedView[]) => { saveViews(next); setViews(next) }
+
+  if (meta.isLoading) return <main className="center muted">Loading Jira metadata…</main>
+  if (meta.error || !meta.data) return <main className="center error">Cannot reach backend: {String(meta.error)}</main>
+
+  return (
+    <div className={selectedKey ? 'app with-panel' : 'app'}>
+      <FilterBar
+        filter={filter}
+        onChange={setFilter}
+        meta={meta.data}
+        jql={jql}
+        bounded={bounded}
+        sprints={(sprints.data?.values ?? []) as Sprint[]}
+        views={views}
+        onSaveView={(name) => updateViews([...views.filter((v) => v.name !== name), { name, filter }])}
+        onDeleteView={(name) => updateViews(views.filter((v) => v.name !== name))}
+        textRef={textRef}
+      />
+      <main>
+        <div className="toolbar">
+          <span className="muted">
+            {results.isFetching && !results.isFetchingNextPage ? 'Searching…' : `${issues.length} loaded`}
+            {count.data && ` of ~${count.data.count}`}
+          </span>
+          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
+            {(Object.keys(GROUP_LABELS) as GroupBy[]).map((g) => <option key={g} value={g}>{GROUP_LABELS[g]}</option>)}
+          </select>
+          {canRank ? (
+            <span className="muted">{rank.isPending ? 'Saving order…' : 'Drag rows to re-rank'}</span>
+          ) : (
+            <button type="button" className="link" onClick={() => setFilter({ ...filter, raw: null, orderBy: { field: 'Rank', dir: 'ASC' } })}>
+              Sort by rank to reorder
+            </button>
+          )}
+          <span className="muted keys">j/k move · Enter open · o open in Jira · / search</span>
+        </div>
+        {results.error && <p className="error">{String(results.error)}</p>}
+        {rank.error && <p className="error">Re-rank failed: {String(rank.error)}</p>}
+        <ResultList
+          groups={groups}
+          selectedKey={selectedKey}
+          onSelect={setSelectedKey}
+          sprintField={sprintField}
+          site={site}
+          canRank={canRank}
+          onRank={(keys, plan) => rank.mutate({ keys, plan })}
+        />
+        {results.hasNextPage && (
+          <button type="button" className="more" disabled={results.isFetchingNextPage} onClick={() => results.fetchNextPage()}>
+            {results.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          </button>
+        )}
+        {!results.isFetching && issues.length === 0 && !results.error && <p className="center muted">No issues match.</p>}
+      </main>
+      {selectedKey && <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} />}
+    </div>
+  )
+}

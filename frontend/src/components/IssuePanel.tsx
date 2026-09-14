@@ -1,0 +1,45 @@
+import { useQuery } from '@tanstack/react-query'
+import { fetchComments, fetchIssue, type Sprint } from '../api'
+import { ago, initials } from './ResultList'
+
+type Props = { issueKey: string; onClose: () => void; sprintField?: string; site: string }
+
+export default function IssuePanel({ issueKey, onClose, sprintField, site }: Props) {
+  const issue = useQuery({ queryKey: ['issue', issueKey], queryFn: () => fetchIssue(issueKey) })
+  const comments = useQuery({ queryKey: ['comments', issueKey], queryFn: () => fetchComments(issueKey) })
+
+  if (issue.isLoading) return <aside className="panel"><p className="muted">Loading {issueKey}…</p></aside>
+  if (issue.error || !issue.data) return <aside className="panel"><p className="error">{String(issue.error)}</p></aside>
+  const f = issue.data.fields
+  const sprints = (sprintField ? (f[sprintField] as Sprint[] | null) : null) ?? []
+
+  return (
+    <aside className="panel">
+      <header>
+        <a href={`${site}/browse/${issueKey}`} target="_blank" rel="noreferrer">{issueKey}</a>
+        <span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span>
+        <button type="button" className="link" onClick={onClose} title="Close (Esc)">✕</button>
+      </header>
+      <h2>{f.summary}</h2>
+      <dl>
+        <dt>Type</dt><dd>{f.issuetype.name}</dd>
+        <dt>Assignee</dt><dd>{f.assignee?.displayName ?? <span className="muted">Unassigned</span>}</dd>
+        <dt>Reporter</dt><dd>{f.reporter?.displayName}</dd>
+        <dt>Priority</dt><dd>{f.priority?.name}</dd>
+        {f.parent && <><dt>Parent</dt><dd>{f.parent.key} {f.parent.fields.summary}</dd></>}
+        {sprints.length > 0 && <><dt>Sprint</dt><dd>{sprints.map((s) => s.name).join(', ')}</dd></>}
+        {f.labels.length > 0 && <><dt>Labels</dt><dd className="labels">{f.labels.map((l) => <span key={l} className="label">{l}</span>)}</dd></>}
+        <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
+        <dt>Updated</dt><dd title={new Date(f.updated).toLocaleString()}>{ago(f.updated)} ago</dd>
+      </dl>
+      <section className="rich" dangerouslySetInnerHTML={{ __html: issue.data.renderedFields?.description || '<p class="muted">No description</p>' }} />
+      <h3>Comments {comments.data && <span className="muted">({comments.data.comments.length})</span>}</h3>
+      {comments.data?.comments.map((c) => (
+        <article key={c.id} className="comment">
+          <header><span className="avatar">{initials(c.author.displayName)}</span> {c.author.displayName} <span className="muted">{ago(c.created)} ago</span></header>
+          <div className="rich" dangerouslySetInnerHTML={{ __html: c.renderedBody ?? '' }} />
+        </article>
+      ))}
+    </aside>
+  )
+}

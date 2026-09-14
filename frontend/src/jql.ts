@@ -1,0 +1,90 @@
+export type StatusCategory = 'new' | 'indeterminate' | 'done'
+export type Assignee = 'any' | 'me' | 'unassigned' | { accountId: string; displayName: string }
+export type SprintFilter = 'any' | 'active' | 'future' | 'none' | { id: number; name: string }
+export type OrderField = 'updated' | 'created' | 'priority' | 'Rank' | 'status' | 'key'
+
+export type FilterState = {
+  involvement: 'any' | 'mine'
+  assignee: Assignee
+  projects: string[]
+  statusCategories: StatusCategory[]
+  statuses: string[]
+  issueTypes: string[]
+  sprint: SprintFilter
+  labels: string[]
+  labelsMode: 'any' | 'all'
+  text: string
+  updatedWithinDays: number | null
+  unresolvedOnly: boolean
+  orderBy: { field: OrderField; dir: 'ASC' | 'DESC' }
+  raw: string | null
+}
+
+export const defaultFilter: FilterState = {
+  involvement: 'mine',
+  assignee: 'any',
+  projects: [],
+  statusCategories: [],
+  statuses: [],
+  issueTypes: [],
+  sprint: 'any',
+  labels: [],
+  labelsMode: 'any',
+  text: '',
+  updatedWithinDays: null,
+  unresolvedOnly: true,
+  orderBy: { field: 'updated', dir: 'DESC' },
+  raw: null,
+}
+
+export const CATEGORY_NAMES: Record<StatusCategory, string> = {
+  new: 'To Do',
+  indeterminate: 'In Progress',
+  done: 'Done',
+}
+
+const MINE = '(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser())'
+const FALLBACK_BOUND = 'updated >= -30d'
+
+export function quote(v: string): string {
+  return '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'
+}
+
+const list = (vs: string[]) => `(${vs.map(quote).join(', ')})`
+
+export function toJql(s: FilterState): { jql: string; bounded: boolean } {
+  if (s.raw !== null) return { jql: s.raw, bounded: true }
+
+  const restrictive: string[] = []
+  const other: string[] = []
+
+  if (s.involvement === 'mine') restrictive.push(MINE)
+  if (s.assignee === 'me') restrictive.push('assignee = currentUser()')
+  else if (s.assignee === 'unassigned') restrictive.push('assignee is EMPTY')
+  else if (typeof s.assignee === 'object') restrictive.push(`assignee = ${quote(s.assignee.accountId)}`)
+  if (s.projects.length) restrictive.push(`project in ${list(s.projects)}`)
+  if (s.statuses.length) restrictive.push(`status in ${list(s.statuses)}`)
+  else if (s.statusCategories.length)
+    restrictive.push(`statusCategory in ${list(s.statusCategories.map((c) => CATEGORY_NAMES[c]))}`)
+  if (s.issueTypes.length) other.push(`issuetype in ${list(s.issueTypes)}`)
+  if (s.sprint === 'active') restrictive.push('sprint in openSprints()')
+  else if (s.sprint === 'future') restrictive.push('sprint in futureSprints()')
+  else if (s.sprint === 'none') other.push('sprint is EMPTY')
+  else if (typeof s.sprint === 'object') restrictive.push(`sprint = ${s.sprint.id}`)
+  if (s.labels.length) {
+    if (s.labelsMode === 'all') other.push(...s.labels.map((l) => `labels = ${quote(l)}`))
+    else other.push(`labels in ${list(s.labels)}`)
+  }
+  if (s.text.trim()) restrictive.push(`text ~ ${quote(s.text.trim())}`)
+  if (s.updatedWithinDays) restrictive.push(`updated >= -${s.updatedWithinDays}d`)
+  if (s.unresolvedOnly) other.push('resolution is EMPTY')
+
+  const bounded = restrictive.length > 0
+  const clauses = [...restrictive, ...other]
+  if (!bounded) clauses.push(FALLBACK_BOUND)
+  return { jql: `${clauses.join(' AND ')} ORDER BY ${s.orderBy.field} ${s.orderBy.dir}`, bounded }
+}
+
+export function countJql(jql: string): string {
+  return jql.replace(/\s+ORDER\s+BY\s+.*$/i, '')
+}

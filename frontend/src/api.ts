@@ -1,0 +1,118 @@
+export class JiraError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } })
+  if (!r.ok || r.status === 207) {
+    let msg = `${r.status} ${r.statusText}`
+    try {
+      const body = await r.json()
+      const entries = (body.entries ?? []).flatMap((e: { issueKey?: string; errors?: string[] }) => (e.errors ?? []).map((m) => `${e.issueKey}: ${m}`))
+      const parts = [...(body.errorMessages ?? []), ...Object.values(body.errors ?? {}), ...entries, body.detail].filter(Boolean)
+      if (parts.length) msg = parts.join('; ')
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new JiraError(r.status, msg)
+  }
+  return r.status === 204 ? (undefined as T) : r.json()
+}
+
+export const jira = <T>(path: string, init?: RequestInit) => request<T>(`/api/jira/${path}`, init)
+
+export type Named = { id: string; name: string; iconUrl?: string }
+export type User = { accountId: string; displayName: string; avatarUrls?: Record<string, string> }
+export type Status = Named & { statusCategory: { key: 'new' | 'indeterminate' | 'done'; name: string; colorName: string } }
+export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; goal?: string }
+export type Field = { id: string; name: string; schema?: { type: string; custom?: string } }
+
+export type Meta = {
+  myself: User & { self: string }
+  projects: { id: string; key: string; name: string }[]
+  statuses: Status[]
+  priorities: Named[]
+  issueTypes: (Named & { subtask: boolean })[]
+  fields: Field[]
+  labels: string[]
+  filters: { id: string; name: string; jql: string }[]
+}
+
+export const fetchMeta = (refresh = false) => request<Meta>(`/api/meta${refresh ? '?refresh=1' : ''}`)
+
+export const SPRINT_SCHEMA = 'com.pyxis.greenhopper.jira:gh-sprint'
+export const sprintFieldId = (meta: Meta) => meta.fields.find((f) => f.schema?.custom === SPRINT_SCHEMA)?.id
+
+export type IssueFields = {
+  summary: string
+  status: Status
+  assignee: User | null
+  reporter: User | null
+  priority: Named | null
+  issuetype: Named & { subtask: boolean }
+  labels: string[]
+  updated: string
+  created: string
+  resolution: Named | null
+  project: { key: string; name: string }
+  parent?: { key: string; fields: { summary: string; issuetype: Named } }
+  description?: unknown
+  [custom: string]: unknown
+}
+
+export type Issue = {
+  id: string
+  key: string
+  fields: IssueFields
+  renderedFields?: { description?: string | null }
+}
+
+export type SearchPage = { issues: Issue[]; nextPageToken?: string; isLast: boolean }
+
+const BASE_FIELDS = [
+  'summary', 'status', 'assignee', 'reporter', 'priority', 'issuetype',
+  'labels', 'updated', 'created', 'parent', 'project', 'resolution',
+]
+
+export const search = (jql: string, sprintField: string | undefined, nextPageToken?: string) =>
+  jira<SearchPage>('rest/api/3/search/jql', {
+    method: 'POST',
+    body: JSON.stringify({
+      jql,
+      maxResults: 50,
+      nextPageToken,
+      fields: sprintField ? [...BASE_FIELDS, sprintField] : BASE_FIELDS,
+    }),
+  })
+
+export const approximateCount = (jql: string) =>
+  jira<{ count: number }>('rest/api/3/search/approximate-count', { method: 'POST', body: JSON.stringify({ jql }) })
+
+export const fetchIssue = (key: string) => jira<Issue>(`rest/api/3/issue/${key}?fields=*all&expand=renderedFields`)
+
+export type Comment = { id: string; author: User; created: string; renderedBody?: string }
+export const fetchComments = (key: string) =>
+  jira<{ comments: Comment[] }>(`rest/api/3/issue/${key}/comment?expand=renderedBody&orderBy=-created&maxResults=100`)
+
+export const fetchSprints = (boardId: number) =>
+  jira<{ values: Sprint[] }>(`rest/agile/1.0/board/${boardId}/sprint?state=active,future&maxResults=50`)
+
+export const assignableUsers = (project: string) =>
+  jira<User[]>(`rest/api/3/user/assignable/search?project=${encodeURIComponent(project)}&maxResults=100`)
+
+export type RankPlan = { before: string } | { after: string }
+
+/** Ranks `keys` before or after another issue via the Agile API. 204 on success, 207 (thrown) on partial failure. */
+export const rankIssues = (keys: string[], plan: RankPlan) =>
+  jira<void>('rest/agile/1.0/issue/rank', {
+    method: 'PUT',
+    body: JSON.stringify({ issues: keys, ...('before' in plan ? { rankBeforeIssue: plan.before } : { rankAfterIssue: plan.after }) }),
+  })
+
+/** Order of the given issue keys by Jira rank, ascending. */
+export const fetchRankOrder = async (keys: string[]) =>
+  keys.length ? (await search(`key in (${keys.join(', ')}) ORDER BY Rank ASC`, undefined)).issues.map((i) => i.key) : []

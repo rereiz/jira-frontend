@@ -1,0 +1,181 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState, type RefObject } from 'react'
+import { assignableUsers, type Meta, type Sprint } from '../api'
+import { CATEGORY_NAMES, defaultFilter, type FilterState, type OrderField, type StatusCategory } from '../jql'
+import type { SavedView } from '../views'
+import MultiSelect, { type Option } from './MultiSelect'
+
+type Props = {
+  filter: FilterState
+  onChange: (f: FilterState) => void
+  meta: Meta
+  jql: string
+  bounded: boolean
+  sprints: Sprint[]
+  views: SavedView[]
+  onSaveView: (name: string) => void
+  onDeleteView: (name: string) => void
+  textRef: RefObject<HTMLInputElement | null>
+}
+
+const PINNED = ['QD', 'PDI']
+const ORDER_FIELDS: OrderField[] = ['updated', 'created', 'priority', 'Rank', 'status', 'key']
+
+function uniqBy<T>(xs: T[], key: (x: T) => string): T[] {
+  const seen = new Set<string>()
+  return xs.filter((x) => !seen.has(key(x)) && seen.add(key(x)))
+}
+
+export default function FilterBar({ filter, onChange, meta, jql, bounded, sprints, views, onSaveView, onDeleteView, textRef }: Props) {
+  const set = <K extends keyof FilterState>(k: K, v: FilterState[K]) => onChange({ ...filter, [k]: v })
+  const raw = filter.raw !== null
+
+  const [text, setText] = useState(filter.text)
+  useEffect(() => setText(filter.text), [filter.text])
+  useEffect(() => {
+    if (text === filter.text) return
+    const t = setTimeout(() => set('text', text), 400)
+    return () => clearTimeout(t)
+  }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [jqlDraft, setJqlDraft] = useState(jql)
+  useEffect(() => setJqlDraft(jql), [jql])
+
+  const users = useQuery({
+    queryKey: ['assignable', filter.projects[0]],
+    queryFn: () => assignableUsers(filter.projects[0]),
+    enabled: filter.projects.length > 0,
+    staleTime: 10 * 60_000,
+  })
+
+  const projectOptions: Option[] = [...meta.projects]
+    .sort((a, b) => (PINNED.indexOf(b.key) + 1 || -99) - (PINNED.indexOf(a.key) + 1 || -99) || a.key.localeCompare(b.key))
+    .map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))
+
+  const statusOptions: Option[] = [
+    ...(Object.keys(CATEGORY_NAMES) as StatusCategory[]).map((c) => ({ value: `cat:${c}`, label: CATEGORY_NAMES[c], group: 'Category' })),
+    ...uniqBy(meta.statuses, (s) => s.name).map((s) => ({ value: `st:${s.name}`, label: s.name, group: 'Status' })),
+  ]
+  const statusSelected = [...filter.statusCategories.map((c) => `cat:${c}`), ...filter.statuses.map((s) => `st:${s}`)]
+  const onStatus = (vals: string[]) =>
+    onChange({
+      ...filter,
+      statusCategories: vals.filter((v) => v.startsWith('cat:')).map((v) => v.slice(4) as StatusCategory),
+      statuses: vals.filter((v) => v.startsWith('st:')).map((v) => v.slice(3)),
+    })
+
+  const typeOptions: Option[] = uniqBy(meta.issueTypes, (t) => t.name).map((t) => ({ value: t.name, label: t.name }))
+  const labelOptions: Option[] = meta.labels.map((l) => ({ value: l, label: l }))
+
+  const assigneeValue = typeof filter.assignee === 'object' ? `u:${filter.assignee.accountId}` : filter.assignee
+  const onAssignee = (v: string) => {
+    if (v.startsWith('u:')) {
+      const u = users.data?.find((u) => u.accountId === v.slice(2))
+      if (u) set('assignee', { accountId: u.accountId, displayName: u.displayName })
+    } else set('assignee', v as 'any' | 'me' | 'unassigned')
+  }
+
+  const sprintValue = typeof filter.sprint === 'object' ? `s:${filter.sprint.id}` : filter.sprint
+  const onSprint = (v: string) => {
+    if (v.startsWith('s:')) {
+      const s = sprints.find((s) => s.id === Number(v.slice(2)))
+      if (s) set('sprint', { id: s.id, name: s.name })
+    } else set('sprint', v as 'any' | 'active' | 'future' | 'none')
+  }
+
+  const applyRaw = () => onChange({ ...filter, raw: jqlDraft })
+
+  return (
+    <div className="filterbar">
+      <div className="views">
+        <button type="button" className="chip" onClick={() => onChange(defaultFilter)}>My work</button>
+        {views.map((v) => (
+          <span key={v.name} className="chip">
+            <button type="button" onClick={() => onChange(v.filter)}>{v.name}</button>
+            <button type="button" className="x" title="Delete view" onClick={() => onDeleteView(v.name)}>×</button>
+          </span>
+        ))}
+        <button type="button" className="link" onClick={() => { const n = prompt('View name'); if (n) onSaveView(n) }}>Save view…</button>
+        {meta.filters.length > 0 && (
+          <select value="" onChange={(e) => { const f = meta.filters.find((f) => f.id === e.target.value); if (f) onChange({ ...defaultFilter, raw: f.jql }) }}>
+            <option value="">Jira filters…</option>
+            {meta.filters.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        )}
+      </div>
+
+      <fieldset className="controls" disabled={raw}>
+        <select value={filter.involvement} onChange={(e) => set('involvement', e.target.value as 'any' | 'mine')}>
+          <option value="mine">Involving me</option>
+          <option value="any">Anyone</option>
+        </select>
+        <select value={assigneeValue} onChange={(e) => onAssignee(e.target.value)}>
+          <option value="any">Assignee: any</option>
+          <option value="me">Assignee: me</option>
+          <option value="unassigned">Unassigned</option>
+          {typeof filter.assignee === 'object' && !users.data?.some((u) => u.accountId === (filter.assignee as { accountId: string }).accountId) && (
+            <option value={assigneeValue}>{filter.assignee.displayName}</option>
+          )}
+          {users.data?.map((u) => <option key={u.accountId} value={`u:${u.accountId}`}>{u.displayName}</option>)}
+        </select>
+        <MultiSelect label="Project" options={projectOptions} selected={filter.projects} onChange={(v) => set('projects', v)} />
+        <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} />
+        <MultiSelect label="Type" options={typeOptions} selected={filter.issueTypes} onChange={(v) => set('issueTypes', v)} />
+        <select value={sprintValue} onChange={(e) => onSprint(e.target.value)}>
+          <option value="any">Sprint: any</option>
+          <option value="active">Active sprint</option>
+          <option value="future">Future sprints</option>
+          <option value="none">No sprint</option>
+          {typeof filter.sprint === 'object' && !sprints.some((s) => s.id === (filter.sprint as { id: number }).id) && (
+            <option value={sprintValue}>{filter.sprint.name}</option>
+          )}
+          {sprints.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name} ({s.state})</option>)}
+        </select>
+        <span className="labels">
+          <MultiSelect label="Labels" options={labelOptions} selected={filter.labels} onChange={(v) => set('labels', v)} />
+          {filter.labels.length > 1 && (
+            <button type="button" className="link" onClick={() => set('labelsMode', filter.labelsMode === 'any' ? 'all' : 'any')}>
+              match {filter.labelsMode}
+            </button>
+          )}
+        </span>
+        <input
+          ref={textRef}
+          className="text"
+          placeholder="Text search  ( / )"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && set('text', text)}
+        />
+        <select value={filter.updatedWithinDays ?? 0} onChange={(e) => set('updatedWithinDays', Number(e.target.value) || null)}>
+          <option value={0}>Updated: any time</option>
+          {[7, 14, 30, 90].map((d) => <option key={d} value={d}>Updated ≤ {d}d</option>)}
+        </select>
+        <label className="check">
+          <input type="checkbox" checked={filter.unresolvedOnly} onChange={(e) => set('unresolvedOnly', e.target.checked)} /> Unresolved
+        </label>
+        <span className="sort">
+          <select value={filter.orderBy.field} onChange={(e) => set('orderBy', { ...filter.orderBy, field: e.target.value as OrderField })}>
+            {ORDER_FIELDS.map((f) => <option key={f} value={f}>Sort: {f}</option>)}
+          </select>
+          <button type="button" onClick={() => set('orderBy', { ...filter.orderBy, dir: filter.orderBy.dir === 'ASC' ? 'DESC' : 'ASC' })}>
+            {filter.orderBy.dir === 'ASC' ? '↑' : '↓'}
+          </button>
+        </span>
+      </fieldset>
+
+      <div className="jqlrow">
+        <input
+          className={raw ? 'jql raw' : 'jql'}
+          value={jqlDraft}
+          onChange={(e) => setJqlDraft(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && applyRaw()}
+          spellCheck={false}
+        />
+        {jqlDraft !== jql && <button type="button" onClick={applyRaw}>Run</button>}
+        {raw && <button type="button" className="link" onClick={() => set('raw', null)}>Back to filters</button>}
+        {!bounded && <span className="hint">No restrictive filter: limited to last 30 days</span>}
+      </div>
+    </div>
+  )
+}
