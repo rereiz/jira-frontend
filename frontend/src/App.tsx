@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { approximateCount, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
+import BulkBar from './components/BulkBar'
 import FilterBar from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
@@ -11,6 +12,7 @@ export default function App() {
   const [filter, setFilter] = useState<FilterState>(() => filterFromUrl() ?? defaultFilter)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const [checked, setChecked] = useState<Set<string>>(new Set())
   const [views, setViews] = useState<SavedView[]>(loadViews)
   const textRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
@@ -45,6 +47,10 @@ export default function App() {
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ['search'] }), queryClient.invalidateQueries({ queryKey: ['rankOrder'] })]),
   })
   const ordered = useMemo(() => groups.flatMap((g) => g.issues.map((i) => i.key)), [groups])
+  const checkedIssues = useMemo(() => issues.filter((i) => checked.has(i.key)), [issues, checked])
+  const toggleChecked = (key: string) =>
+    setChecked((prev) => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next })
+  const toggleAll = () => setChecked((prev) => (ordered.every((k) => prev.has(k)) ? new Set() : new Set(ordered)))
 
   const boardId = useMemo(() => issues.map((i) => currentSprint(i, sprintField)?.boardId).find(Boolean), [issues, sprintField])
   const sprints = useQuery({ queryKey: ['sprints', boardId], queryFn: () => fetchSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
@@ -61,6 +67,7 @@ export default function App() {
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === '/') { e.preventDefault(); textRef.current?.focus(); return }
       if (e.key === 'o' && selectedKey) { window.open(`${site}/browse/${selectedKey}`, '_blank'); return }
+      if (e.key === 'x' && selectedKey) { toggleChecked(selectedKey); return }
       if (e.key === 'j' || e.key === 'k') {
         const idx = selectedKey ? ordered.indexOf(selectedKey) : -1
         const next = ordered[Math.min(ordered.length - 1, Math.max(0, idx + (e.key === 'j' ? 1 : -1)))]
@@ -109,10 +116,11 @@ export default function App() {
               Sort by rank to reorder
             </button>
           )}
-          <span className="muted keys">j/k move · Enter open · o open in Jira · / search</span>
+          <span className="muted keys">j/k move · Enter open · x select · o open in Jira · / search</span>
         </div>
         {results.error && <p className="error">{String(results.error)}</p>}
         {rank.error && <p className="error">Re-rank failed: {String(rank.error)}</p>}
+        {checkedIssues.length > 0 && <BulkBar issues={checkedIssues} meta={meta.data} onClear={() => setChecked(new Set())} />}
         <ResultList
           groups={groups}
           selectedKey={selectedKey}
@@ -121,6 +129,9 @@ export default function App() {
           site={site}
           canRank={canRank}
           onRank={(keys, plan) => rank.mutate({ keys, plan })}
+          selected={checked}
+          onToggle={toggleChecked}
+          onToggleAll={toggleAll}
         />
         {results.hasNextPage && (
           <button type="button" className="more" disabled={results.isFetchingNextPage} onClick={() => results.fetchNextPage()}>

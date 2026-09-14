@@ -1,0 +1,67 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { fetchEpics, type Issue, type Meta } from '../api'
+import { bulkEdit, clearParentEdit, labelEdit, parseIssueKey, setParentEdit, type BulkResult } from '../bulk'
+
+type Props = { issues: Issue[]; meta: Meta; onClear: () => void }
+
+export default function BulkBar({ issues, meta, onClear }: Props) {
+  const qc = useQueryClient()
+  const [addLabel, setAddLabel] = useState('')
+  const [removeLabel, setRemoveLabel] = useState('')
+  const [parent, setParent] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [result, setResult] = useState<BulkResult | null>(null)
+
+  const keys = issues.map((i) => i.key)
+  const projects = [...new Set(issues.map((i) => i.fields.project.key))].sort()
+  const presentLabels = [...new Set(issues.flatMap((i) => i.fields.labels))].sort()
+  const epics = useQuery({ queryKey: ['epics', projects], queryFn: () => fetchEpics(projects), staleTime: 5 * 60_000 })
+
+  const run = async (what: string, body: unknown) => {
+    setBusy(what)
+    setResult(null)
+    const r = await bulkEdit(keys, body)
+    setResult(r)
+    setBusy(null)
+    await Promise.all([qc.invalidateQueries({ queryKey: ['search'] }), ...r.ok.map((k) => qc.invalidateQueries({ queryKey: ['issue', k] }))])
+  }
+  const normalise = (l: string) => l.trim().replace(/\s+/g, '-')
+  const parentKey = parseIssueKey(parent)
+
+  return (
+    <div className="bulkbar">
+      <strong>{keys.length} selected</strong>
+      <button type="button" className="link" onClick={onClear}>clear</button>
+
+      <span className="action">
+        <input list="bulk-labels" placeholder="add label" value={addLabel} disabled={!!busy} onChange={(e) => setAddLabel(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && normalise(addLabel)) run('add', labelEdit('add', normalise(addLabel))).then(() => setAddLabel('')) }} />
+        <button type="button" disabled={!!busy || !normalise(addLabel)} onClick={() => run('add', labelEdit('add', normalise(addLabel))).then(() => setAddLabel(''))}>Add</button>
+        <datalist id="bulk-labels">{meta.labels.map((l) => <option key={l} value={l} />)}</datalist>
+      </span>
+
+      <span className="action">
+        <select value={removeLabel} disabled={!!busy || presentLabels.length === 0} onChange={(e) => setRemoveLabel(e.target.value)}>
+          <option value="">remove label…</option>
+          {presentLabels.map((l) => <option key={l} value={l}>{l}</option>)}
+        </select>
+        <button type="button" disabled={!!busy || !removeLabel} onClick={() => run('remove', labelEdit('remove', removeLabel)).then(() => setRemoveLabel(''))}>Remove</button>
+      </span>
+
+      <span className="action">
+        <input list="epics" placeholder="parent epic (key)" value={parent} disabled={!!busy} onChange={(e) => setParent(e.target.value)} className="parent" />
+        <datalist id="epics">{epics.data?.issues.map((e) => <option key={e.key} value={`${e.key} — ${e.fields.summary}`} />)}</datalist>
+        <button type="button" disabled={!!busy || !parentKey} onClick={() => run('parent', setParentEdit(parentKey!)).then(() => setParent(''))}>Set parent</button>
+        <button type="button" disabled={!!busy} onClick={() => run('clear-parent', clearParentEdit())}>Clear parent</button>
+      </span>
+
+      {busy && <span className="muted">Updating {keys.length} issues…</span>}
+      {result && (
+        <span className={result.failed.length ? 'error' : 'muted'}>
+          {result.ok.length} updated{result.failed.length > 0 && `, ${result.failed.length} failed: ${result.failed.map((f) => `${f.key} (${f.error})`).join('; ')}`}
+        </span>
+      )}
+    </div>
+  )
+}

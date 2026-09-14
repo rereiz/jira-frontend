@@ -134,3 +134,9 @@ export const editLabels = (key: string, op: 'add' | 'remove', label: string) =>
 
 export const addComment = (key: string, body: unknown) =>
   jira<Comment>(`rest/api/3/issue/${key}/comment`, { method: 'POST', body: JSON.stringify({ body }) })
+
+/** Open epics in the given projects, by rank, for the bulk parent picker. */
+export const fetchEpics = (projects: string[]) =>
+  projects.length
+    ? search(`project in (${projects.map((p) => `"${p}"`).join(', ')}) AND issuetype = Epic AND resolution is EMPTY ORDER BY Rank ASC`, undefined)
+    : Promise.resolve({ issues: [], isLast: true } as SearchPage)

@@ -55,11 +55,14 @@ type Props = {
   site: string
   canRank: boolean
   onRank: (keys: string[], plan: RankPlan) => void
+  selected: Set<string>
+  onToggle: (key: string) => void
+  onToggleAll: () => void
 }
 
 type Drag = { kind: 'issue' | 'epic'; key: string; group: string }
 
-export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank }: Props) {
+export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, selected, onToggle, onToggleAll }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -99,7 +102,10 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
   return (
     <table className="results">
       <thead>
-        <tr><th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>Pri</th><th>Labels</th><th>Sprint</th><th>Updated</th></tr>
+        <tr>
+          <th className="check"><input type="checkbox" title="Select all loaded" checked={selected.size > 0 && groups.every((g) => g.issues.every((i) => selected.has(i.key)))} onChange={onToggleAll} /></th>
+          <th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>Pri</th><th>Labels</th><th>Sprint</th><th>Updated</th>
+        </tr>
       </thead>
       {groups.map((g) => (
         <tbody key={g.name}>
@@ -109,7 +115,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
               onClick={() => toggle(g.name)}
               {...(g.key ? dragProps({ kind: 'epic', key: g.key, group: 'epics' }, epicKeys) : {})}
             >
-              <td colSpan={8}>{collapsed.has(g.name) ? '▸' : '▾'} {g.name} <span className="muted">({g.issues.length})</span></td>
+              <td colSpan={9}>{collapsed.has(g.name) ? '▸' : '▾'} {g.name} <span className="muted">({g.issues.length})</span></td>
             </tr>
           )}
           {!collapsed.has(g.name) && g.issues.map((i) => {
@@ -117,11 +123,14 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
             return (
               <tr
                 key={i.key}
-                className={cls(i.key === selectedKey && 'selected', over === i.key && 'drop-target')}
+                className={cls(i.key === selectedKey && 'selected', selected.has(i.key) && 'checked', over === i.key && 'drop-target')}
                 onClick={() => onSelect(i.key)}
                 data-key={i.key}
                 {...dragProps({ kind: 'issue', key: i.key, group: g.name }, g.issues.map((x) => x.key))}
               >
+                <td className="check" onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" checked={selected.has(i.key)} onChange={() => onToggle(i.key)} />
+                </td>
                 <td className="key">
                   {f.issuetype.iconUrl && <img src={f.issuetype.iconUrl} alt={f.issuetype.name} title={f.issuetype.name} />}
                   <a href={`${site}/browse/${i.key}`} target="_blank" rel="noreferrer" draggable={false} onClick={(e) => e.stopPropagation()}>{i.key}</a>
