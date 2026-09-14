@@ -174,7 +174,7 @@ export async function fetchActiveAssignees(projects: string[], maxIssues = 500):
     })
     for (const i of page.issues) {
       const a = i.fields.assignee
-      if (a && a.active !== false && (a.accountType ?? 'atlassian') === 'atlassian') seen.set(a.accountId, a)
+      if (a && isActiveHuman(a)) seen.set(a.accountId, a)
     }
     fetched += page.issues.length
     if (page.isLast || !page.nextPageToken || page.issues.length === 0) break
@@ -183,8 +183,15 @@ export async function fetchActiveAssignees(projects: string[], maxIssues = 500):
   return [...seen.values()].sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
-/** `users` split into those in `active` (first) and the rest, for optgroup rendering. */
-export function splitActive(users: User[], active: User[]): { active: User[]; others: User[] } {
-  const ids = new Set(active.map((u) => u.accountId))
-  return { active, others: users.filter((u) => !ids.has(u.accountId)) }
+/** Real, non-deactivated people (drops apps/bots and disabled accounts). */
+export const isActiveHuman = (u: User) => u.active !== false && (u.accountType ?? 'atlassian') === 'atlassian'
+
+/** Splits `assignable` into people who are also in `active` (first) and the rest, for optgroup rendering.
+ *  Suspended accounts keep `active: true` on issues but are absent from the assignable list, so the
+ *  intersection drops them. While `assignable` is still empty (loading) `active` is shown as-is. */
+export function splitActive(assignable: User[], active: User[]): { active: User[]; others: User[] } {
+  const assignableIds = new Set(assignable.map((u) => u.accountId))
+  const shown = assignable.length ? active.filter((u) => assignableIds.has(u.accountId)) : active
+  const activeIds = new Set(shown.map((u) => u.accountId))
+  return { active: shown, others: assignable.filter((u) => !activeIds.has(u.accountId) && isActiveHuman(u)) }
 }

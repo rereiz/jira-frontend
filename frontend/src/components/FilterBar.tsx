@@ -53,9 +53,9 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
     staleTime: 10 * 60_000,
   })
   const assignable = useQuery({
-    queryKey: ['assignable', filter.projects[0]],
-    queryFn: () => assignableUsers(filter.projects[0]),
-    enabled: filter.projects.length > 0,
+    queryKey: ['assignable', assigneeProjects[0]],
+    queryFn: () => assignableUsers(assigneeProjects[0]),
+    enabled: assigneeProjects.length > 0,
     staleTime: 10 * 60_000,
   })
   const people = splitActive(assignable.data ?? [], active.data ?? [])

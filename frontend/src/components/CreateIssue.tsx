@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { assignableUsers, createIssue, fetchCreateFields, fetchCreateTypes, fetchEpics, type Meta, type Sprint } from '../api'
+import { assignableUsers, createIssue, fetchCreateFields, fetchCreateTypes, fetchEpics, isActiveHuman, type Meta, type Sprint } from '../api'
 import { CREATE_EXCLUDED, CREATE_PREFERRED, editorKind, mergePayloads, toPayload, type FieldMeta, type Kind } from '../fields'
 import FieldEditor from './FieldEditor'
 
@@ -45,7 +45,7 @@ export default function CreateIssue({ meta, sprints, defaultProject, onCreated, 
       onCreated(created.key)
     },
   })
-  const ctx = { users: users.data ?? [], epics: epics.data?.issues ?? [], sprints, labels: meta.labels }
+  const ctx = { users: (users.data ?? []).filter(isActiveHuman), epics: epics.data?.issues ?? [], sprints, labels: meta.labels }
 
   return (
     <aside className="panel">

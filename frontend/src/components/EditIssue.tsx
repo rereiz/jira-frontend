@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { assignableForIssue, fetchEditMeta, fetchEpics, updateIssue, type Issue, type Meta, type Sprint } from '../api'
+import { assignableForIssue, fetchEditMeta, fetchEpics, isActiveHuman, updateIssue, type Issue, type Meta, type Sprint } from '../api'
 import { EDIT_EXCLUDED, editorKind, mergePayloads, toInput, toPayload, type FieldMeta } from '../fields'
 import FieldEditor from './FieldEditor'
 
@@ -36,7 +36,7 @@ export default function EditIssue({ issue, meta, sprints, site, onClose }: Props
     .sort((a, b) => (FIRST.indexOf(b.id) + 1 || -99) - (FIRST.indexOf(a.id) + 1 || -99) || a.m.name.localeCompare(b.m.name))
   const editable = entries.filter((e) => e.kind !== 'unsupported')
   const rest = entries.filter((e) => e.kind === 'unsupported')
-  const ctx = { users: users.data ?? [], epics: epics.data?.issues ?? [], sprints, labels: meta.labels }
+  const ctx = { users: (users.data ?? []).filter(isActiveHuman), epics: epics.data?.issues ?? [], sprints, labels: meta.labels }
   const dirty = Object.keys(edits).length > 0
 
   return (
