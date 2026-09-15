@@ -1,0 +1,45 @@
+# Features
+
+## List view
+- **Structured filters** that compile to JQL: involvement (assigned / reported / watching), assignee,
+  project, status or status category, issue type, epic, sprint (active / future / named / none),
+  labels (any / all), text, updated within N days, unresolved only, sort field and direction.
+- **Project-aware options**: statuses and types come from the selected projects' workflows, epics
+  from those projects, labels present in the results are listed first, and the assignee list shows
+  people active in the project first (suspended and deactivated accounts are hidden).
+- **JQL escape hatch**: the generated JQL is always visible and editable; run your own, then jump
+  back to the structured filters. Your saved Jira filters are one click away.
+- **Saved views** (localStorage) and **URL-mirrored state**, so any view is bookmarkable.
+- **Grouping** by status category, sprint or epic (epics in rank order); approximate total count;
+  load more.
+- **Drag to re-rank** when sorted by rank; epic groups can be re-ranked too.
+- **Keyboard**: `j`/`k` move, `Enter` open, `x` select, `c` copy prompt, `o` open in Jira,
+  `n` new issue, `/` focus text search, `Esc` close.
+
+## Issue panel
+- Fields, sprint, parent epic, labels, rendered description and comments (Jira's own HTML).
+- **Quick edits**: transition status, change or clear assignee ("assign to me"), add/remove labels,
+  post a comment (plain text → paragraphs, `- ` bullets, ``` code blocks).
+- **Edit fields…**: a form built from the issue's edit metadata — summary, description, priority,
+  parent, sprint, story points, dates, versions, custom selects, and more. Only changed fields are
+  sent. Descriptions with rich formatting stay read-only with a link to Jira, so nothing is flattened.
+
+## Create issue
+`+ New issue` (or `n`): choose project and type; the form shows the required fields plus summary,
+description, priority, labels, parent, assignee and sprint. The new issue opens in the panel.
+
+## Bulk change
+Check rows (checkbox, header select-all, or `x`) and a bar appears: add or remove a label, set or
+clear the parent epic, for all selected issues at once, with per-issue results.
+
+## Board view
+- Mirrors any Jira board's own column configuration; sprint boards get a sprint selector and show
+  the sprint goal, kanban boards show open work plus recently resolved.
+- **Drag a card to another column** to transition it (into that column's first status); drag onto
+  a card in the same column to re-rank.
+- Client-side filters: text, assignee (defaults to you), epic, labels.
+
+## Hand off to Claude Code
+Every row and card carries a filled prompt as drag text — drop it on a terminal running Claude
+Code and it pastes. Or click the `⧉ prompt` button beside a key, `Copy prompt` in the panel, or
+press `c`. The template is editable (toolbar → "prompt template") with `{key}`, `{summary}`, `{url}`.

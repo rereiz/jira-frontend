@@ -1,13 +1,21 @@
 # jira-front
 
-Personal Jira Cloud frontend: a fast search/filter UI over JQL, with an issue side panel.
-FastAPI proxy (holds the API token, adds auth, avoids CORS) + React frontend.
+A personal, fast frontend for Jira Cloud: search and filter issues, work a sprint board, edit
+tickets, and hand tickets to Claude Code in one gesture. A small FastAPI proxy holds the API token
+and forwards requests to Jira (there is no CORS for token auth); the UI is React + Vite.
+
+## Features
+
+Search and filter with structured controls or raw JQL, saved views, grouping and drag-to-rank; an
+issue panel with quick edits, metadata-driven field editing and comments; issue creation; bulk
+label and epic changes; a board view mirroring Jira boards where dragging a card transitions it;
+and one-gesture hand-off of a ticket to Claude Code. See [FEATURES.md](FEATURES.md) for the full list.
 
 ## Setup
 
 1. Create an API token at https://id.atlassian.com/manage/api-tokens
 2. `cp .env.example .env` and fill in `JIRA_SITE`, `JIRA_EMAIL`, `JIRA_API_TOKEN`
-3. `direnv allow` (or run everything through `nix develop`)
+3. `direnv allow` (or run everything through `nix develop`) — the flake provides Python, Node and jq
 4. `cd frontend && npm install`
 
 ## Run
@@ -19,11 +27,11 @@ cd backend && uvicorn app:app --reload --port 8000 --env-file ../.env
 cd frontend && npm run dev          # http://localhost:5173, proxies /api to :8000
 ```
 
-Production-ish (single process):
+Single process (serves the built frontend):
 
 ```
 cd frontend && npm run build
-cd backend && uvicorn app:app --port 8000 --env-file ../.env   # serves frontend/dist at http://localhost:8000
+cd backend && uvicorn app:app --port 8000 --env-file ../.env   # http://localhost:8000
 ```
 
 ## Run in a container (Podman or Docker)
@@ -35,9 +43,9 @@ podman build -t jira-front-dev .
 podman run --rm -it --env-file .env -v ./:/app -p 8000:8000 -p 5173:5173 jira-front-dev
 ```
 
-Open http://127.0.0.1:5173. The first start runs `npm install` into `frontend/node_modules` if it is
-missing. Rebuild the image when `backend/requirements.txt` changes; rerun `npm install` (in the
-container or on the host) when `frontend/package.json` changes. Add `:Z` to the volume flag on SELinux hosts.
+Open http://127.0.0.1:5173. The first start runs `npm install` if `frontend/node_modules` is
+missing. Rebuild the image when `backend/requirements.txt` changes; rerun `npm install` when
+`frontend/package.json` changes. Add `:Z` to the volume flag on SELinux hosts.
 
 ## Tests
 
@@ -46,9 +54,12 @@ cd backend && pytest
 cd frontend && npm test
 ```
 
-## Notes
+## How it works
 
-- Descriptions and comments are rendered from Jira's own HTML (`renderedFields`), trusted as it
-  comes from your own instance.
-- Saved views live in the browser's localStorage; the current filter is also mirrored in the URL.
-- Keyboard: `j`/`k` move, `Enter`/click open, `Esc` close, `o` open in Jira, `/` focus text search.
+- `backend/app.py`: `ANY /api/jira/{path}` forwards to Jira (`rest/api/3/…` and `rest/agile/1.0/…`
+  only) with basic auth from `.env`, retrying once on 429/503; `GET /api/meta` bundles and caches
+  projects, statuses, priorities, types, fields, labels and your filters for 10 minutes.
+- `frontend/src/jql.ts` turns the filter state into JQL (unit-tested); everything else talks to
+  Jira through the proxy with TanStack Query.
+- Writes go straight to Jira's REST API: transitions, assignee, labels, comments, field edits,
+  issue creation, and Agile rank / board endpoints. Nothing is stored server-side.
