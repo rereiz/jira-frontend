@@ -30,10 +30,20 @@ export function pickTransition(transitions: Transition[], targetStatusIds: strin
   return undefined
 }
 
-/** Client-side quick filter for cards. `assignee`: 'any' | 'unassigned' | an accountId. */
-export function matchesQuick(issue: Issue, text: string, assignee: string): boolean {
+export type QuickFilter = {
+  text: string
+  assignee: string // 'any' | 'unassigned' | accountId
+  epics: string[] // parent keys; 'none' = no parent; empty = any
+  labels: string[] // any of; empty = any
+}
+
+/** Client-side quick filter for cards. */
+export function matchesQuick(issue: Issue, { text, assignee, epics, labels }: QuickFilter): boolean {
   const a = issue.fields.assignee?.accountId
   if (assignee === 'unassigned' ? a !== undefined : assignee !== 'any' && a !== assignee) return false
+  const parent = issue.fields.parent?.key
+  if (epics.length && !(parent ? epics.includes(parent) : epics.includes('none'))) return false
+  if (labels.length && !issue.fields.labels.some((l) => labels.includes(l))) return false
   const q = text.trim().toLowerCase()
   if (!q) return true
   const f = issue.fields

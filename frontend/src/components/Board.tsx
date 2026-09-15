@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
 import { matchesQuick, pickTransition, placeIssues } from '../board'
+import MultiSelect from './MultiSelect'
 import { initials } from './ResultList'
 
 type Props = {
@@ -31,6 +32,8 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
 
   const [text, setText] = useState('')
   const [assignee, setAssignee] = useState(() => meta.myself.accountId)
+  const [epics, setEpics] = useState<string[]>([])
+  const [labels, setLabels] = useState<string[]>([])
   const [drag, setDrag] = useState<{ key: string; column: number } | null>(null)
   const [over, setOver] = useState<{ column: number; key?: string } | null>(null)
   const [moved, setMoved] = useState<Record<string, number>>({}) // optimistic: key -> column index until refetch
@@ -64,8 +67,16 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
       }
     }
   }
-  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, text, assignee))
+  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, labels }))
   const me = meta.myself.accountId
+  const all = issues.data ?? []
+  const epicOptions = [
+    { value: 'none', label: 'No epic' },
+    ...[...new Map(all.flatMap((i) => (i.fields.parent ? [[i.fields.parent.key, i.fields.parent.fields.summary]] : [])) as [string, string][])]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([key, summary]) => ({ value: key, label: summary })),
+  ]
+  const labelOptions = [...new Set(all.flatMap((i) => i.fields.labels))].sort().map((l) => ({ value: l, label: l }))
   const assignees = [...new Map((issues.data ?? []).flatMap((i) => (i.fields.assignee ? [[i.fields.assignee.accountId, i.fields.assignee]] : [])) as [string, NonNullable<Issue['fields']['assignee']>][]).values()]
     .filter((u) => u.accountId !== me)
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
@@ -106,6 +117,8 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
             </optgroup>
           )}
         </select>
+        <MultiSelect label="Epic" options={epicOptions} selected={epics} onChange={setEpics} />
+        <MultiSelect label="Labels" options={labelOptions} selected={labels} onChange={setLabels} />
         <span className="muted">
           {issues.isFetching ? 'Loading…' : issues.data ? `${issues.data.length} issues` : ''}
           {move.isPending && ' · moving…'}
