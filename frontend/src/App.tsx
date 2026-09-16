@@ -4,6 +4,7 @@ import { approximateCount, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, 
 import Board from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
+import Reports from './components/Reports'
 import FilterBar from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
@@ -18,8 +19,9 @@ export default function App() {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [template, setTemplate] = useState(loadTemplate)
   const [creating, setCreating] = useState(false)
-  const [view, setView] = useState<'list' | 'board'>(() => (localStorage.getItem('jira-front.view') === 'board' ? 'board' : 'list'))
-  const switchView = (v: 'list' | 'board') => { setView(v); localStorage.setItem('jira-front.view', v) }
+  type View = 'list' | 'board' | 'reports'
+  const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'reports' ? v : 'list' })
+  const switchView = (v: View) => { setView(v); localStorage.setItem('jira-front.view', v) }
   const [views, setViews] = useState<SavedView[]>(loadViews)
   const textRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
@@ -123,8 +125,13 @@ export default function App() {
       <div className="viewswitch">
         <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => switchView('list')}>List</button>
         <button type="button" className={view === 'board' ? 'on' : ''} onClick={() => switchView('board')}>Board</button>
+        <button type="button" className={view === 'reports' ? 'on' : ''} onClick={() => switchView('reports')}>Reports</button>
       </div>
-      {view === 'board' ? (
+      {view === 'reports' ? (
+        <main>
+          <Reports sprintField={sprintField} boardId={boardId} onBoardChange={(id) => { setBoardId(id); localStorage.setItem('jira-front.boardId', String(id)) }} />
+        </main>
+      ) : view === 'board' ? (
         <main>
           <Board
             meta={meta.data}

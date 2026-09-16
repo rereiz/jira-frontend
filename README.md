@@ -9,7 +9,7 @@ and forwards requests to Jira (there is no CORS for token auth); the UI is React
 Search and filter with structured controls or raw JQL, saved views, grouping and drag-to-rank; an
 issue panel with quick edits, metadata-driven field editing and comments; issue creation; bulk
 label and epic changes; a board view mirroring Jira boards where dragging a card transitions it;
-and one-gesture hand-off of a ticket to Claude Code. See [FEATURES.md](FEATURES.md) for the full list.
+sprint burndown and velocity reports; and one-gesture hand-off of a ticket to Claude Code. See [FEATURES.md](FEATURES.md) for the full list.
 
 ## Setup
 

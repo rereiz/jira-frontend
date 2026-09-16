@@ -28,7 +28,7 @@ export const jira = <T>(path: string, init?: RequestInit) => request<T>(`/api/ji
 export type Named = { id: string; name: string; iconUrl?: string }
 export type User = { accountId: string; displayName: string; avatarUrls?: Record<string, string>; active?: boolean; accountType?: string }
 export type Status = Named & { statusCategory: { key: 'new' | 'indeterminate' | 'done'; name: string; colorName: string } }
-export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; goal?: string }
+export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; goal?: string; startDate?: string; endDate?: string; completeDate?: string }
 export type Field = { id: string; name: string; schema?: { type: string; custom?: string } }
 
 export type Meta = {
@@ -205,6 +205,7 @@ export type BoardConfig = {
   type: string
   columnConfig: { columns: { name: string; statuses: { id: string }[] }[] }
   filter?: { id: string }
+  estimation?: { type: string; field?: { fieldId: string; displayName: string } }
 }
 
 export async function fetchBoards(): Promise<Board[]> {
@@ -234,6 +235,51 @@ export async function fetchBoardIssues(boardId: number, sprintId: number | null,
     const page = await jira<{ issues: Issue[]; total?: number }>(`${base}&startAt=${startAt}&maxResults=100`)
     out.push(...page.issues)
     if (page.issues.length < 100) break
+  }
+  return out
+}
+
+// --- Reports -------------------------------------------------------------
+
+/** The board's most recent closed sprints, oldest first. */
+export async function fetchClosedSprints(boardId: number, n: number): Promise<Sprint[]> {
+  const all: Sprint[] = []
+  for (let startAt = 0; ; startAt += 50) {
+    const page = await jira<{ values: Sprint[]; isLast: boolean }>(`rest/agile/1.0/board/${boardId}/sprint?state=closed&startAt=${startAt}&maxResults=50`)
+    all.push(...page.values)
+    if (page.isLast || page.values.length === 0) break
+  }
+  return all.filter((s) => s.startDate && (s.completeDate || s.endDate)).sort((a, b) => a.startDate!.localeCompare(b.startDate!)).slice(-n)
+}
+
+/** All issues listing any of the sprints, with just the fields reports need. */
+export async function fetchSprintIssues(sprintIds: number[], fields: string[], maxIssues = 2000): Promise<Issue[]> {
+  if (!sprintIds.length) return []
+  const out: Issue[] = []
+  let nextPageToken: string | undefined
+  while (out.length < maxIssues) {
+    const page = await jira<SearchPage>('rest/api/3/search/jql', {
+      method: 'POST',
+      body: JSON.stringify({ jql: `sprint in (${sprintIds.join(', ')}) ORDER BY created ASC`, maxResults: 100, nextPageToken, fields }),
+    })
+    out.push(...page.issues)
+    if (page.isLast || !page.nextPageToken || page.issues.length === 0) break
+    nextPageToken = page.nextPageToken
+  }
+  return out
+}
+
+/** Issues in the projects resolved within the last `weeks` weeks, with just the fields reports need. */
+export async function fetchResolvedSince(projects: string[], weeks: number, fields: string[], maxIssues = 3000): Promise<Issue[]> {
+  if (!projects.length) return []
+  const jql = `project in (${projects.map((p) => `"${p}"`).join(', ')}) AND resolutiondate >= -${weeks}w ORDER BY resolutiondate ASC`
+  const out: Issue[] = []
+  let nextPageToken: string | undefined
+  while (out.length < maxIssues) {
+    const page = await jira<SearchPage>('rest/api/3/search/jql', { method: 'POST', body: JSON.stringify({ jql, maxResults: 100, nextPageToken, fields }) })
+    out.push(...page.issues)
+    if (page.isLast || !page.nextPageToken || page.issues.length === 0) break
+    nextPageToken = page.nextPageToken
   }
   return out
 }

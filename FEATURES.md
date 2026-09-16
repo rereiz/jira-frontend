@@ -39,6 +39,16 @@ clear the parent epic, for all selected issues at once, with per-issue results.
   a card in the same column to re-rank.
 - Client-side filters: text, assignee (defaults to you), epic, labels.
 
+## Reports
+- **Burndown** for the board's active sprint: remaining work per day against an ideal line, with
+  tiles for remaining, done, days left and average velocity.
+- **Velocity** for the last 5–20 closed sprints: committed vs completed per sprint, with a
+  3-sprint rolling average of completed work.
+- **Throughput**: issues resolved per week in the board's project over the last 13–52 weeks, a
+  4-week rolling average, and a trend tile comparing the last four complete weeks with the four before.
+- Measured in issues by default, or in the board's estimation field (story points) when at least
+  half the issues are estimated; switchable. Hover for values; every chart has a table view.
+
 ## Hand off to Claude Code
 Every row and card carries a filled prompt as drag text — drop it on a terminal running Claude
 Code and it pastes. Or click the `⧉ prompt` button beside a key, `Copy prompt` in the panel, or
