@@ -38,7 +38,7 @@ button.link { background: none; border: none; color: var(--accent); padding: 0 4
 .controls .text { flex: 1; min-width: 160px; }
 .controls .check { display: inline-flex; gap: 4px; align-items: center; }
 input[type="checkbox"] { border: none; padding: 0; margin: 0; }
-.sort, .labels { display: inline-flex; gap: 2px; align-items: center; }
+.controls .sort, .controls .labels { display: inline-flex; gap: 2px; align-items: center; }
 .jqlrow { display: flex; gap: 6px; align-items: center; }
 .jql { flex: 1; font: 12px/1.4 ui-monospace, monospace; color: var(--muted); }
 .jql.raw { color: var(--fg); border-color: var(--accent); }
