@@ -54,8 +54,17 @@ export function quote(v: string): string {
 
 const list = (vs: string[]) => `(${vs.map(quote).join(', ')})`
 
-export function toJql(s: FilterState): { jql: string; bounded: boolean } {
+/** Groups label names that differ only by case: lowercase → all spellings seen. */
+export function labelVariants(labels: string[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const l of labels) (out[l.toLowerCase()] ??= []).push(l)
+  return out
+}
+
+/** `variants` (from labelVariants) lets a selected label match every spelling Jira has of it. */
+export function toJql(s: FilterState, variants: Record<string, string[]> = {}): { jql: string; bounded: boolean } {
   if (s.raw !== null) return { jql: s.raw, bounded: true }
+  const spellings = (l: string) => { const v = variants[l.toLowerCase()] ?? []; return v.includes(l) ? v : [l, ...v] }
 
   const restrictive: string[] = []
   const other: string[] = []
@@ -79,8 +88,9 @@ export function toJql(s: FilterState): { jql: string; bounded: boolean } {
   else if (s.sprint === 'none') other.push('sprint is EMPTY')
   else if (typeof s.sprint === 'object') restrictive.push(`sprint = ${s.sprint.id}`)
   if (s.labels.length) {
-    if (s.labelsMode === 'all') other.push(...s.labels.map((l) => `labels = ${quote(l)}`))
-    else other.push(`labels in ${list(s.labels)}`)
+    const one = (l: string) => { const v = spellings(l); return v.length === 1 ? `labels = ${quote(v[0])}` : `labels in ${list(v)}` }
+    if (s.labelsMode === 'all') other.push(...s.labels.map(one))
+    else other.push(`labels in ${list(s.labels.flatMap(spellings))}`)
   }
   if (s.text.trim()) restrictive.push(`text ~ ${quote(s.text.trim())}`)
   if (s.updatedWithinDays) restrictive.push(`updated >= -${s.updatedWithinDays}d`)

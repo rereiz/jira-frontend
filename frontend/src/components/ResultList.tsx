@@ -48,6 +48,18 @@ export function ago(iso: string): string {
 
 export const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase()
 
+/** "done/total" subtask badge; renders nothing when the issue has no subtasks. */
+export function SubtaskBadge({ issue }: { issue: Issue }) {
+  const subs = issue.fields.subtasks ?? []
+  if (!subs.length) return null
+  const done = subs.filter((s) => s.fields.status.statusCategory.key === 'done').length
+  return (
+    <span className={done === subs.length ? 'subs done' : 'subs'} title={`${done} of ${subs.length} subtasks done`}>
+      ⤷ {done}/{subs.length}
+    </span>
+  )
+}
+
 type Props = {
   groups: Group[]
   selectedKey: string | null
@@ -152,7 +164,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                     {copiedKey === i.key ? '✓ copied' : '⧉ prompt'}
                   </button>
                 </td>
-                <td className="summary">{f.summary}{f.parent && <span className="muted"> · {f.parent.fields.summary}</span>}</td>
+                <td className="summary">{f.summary}{f.parent && <span className="muted"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} /></td>
                 <td><span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span></td>
                 <td>{f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="muted">—</span>}</td>
                 <td>{f.priority?.iconUrl ? <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} /> : f.priority?.name}</td>

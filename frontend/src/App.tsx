@@ -8,7 +8,7 @@ import Reports from './components/Reports'
 import FilterBar from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
-import { countJql, defaultFilter, toJql, type FilterState } from './jql'
+import { countJql, defaultFilter, labelVariants, toJql, type FilterState } from './jql'
 import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
 import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
 
@@ -37,7 +37,8 @@ export default function App() {
     if (next !== null) { saveTemplate(next); setTemplate(next.trim() ? next : loadTemplate()) }
   }
 
-  const { jql, bounded } = toJql(filter)
+  const variants = useMemo(() => labelVariants(meta.data?.labels ?? []), [meta.data])
+  const { jql, bounded } = toJql(filter, variants)
   const results = useInfiniteQuery({
     queryKey: ['search', jql, sprintField],
     queryFn: ({ pageParam }) => search(jql, sprintField, pageParam),
@@ -215,7 +216,7 @@ export default function App() {
           onCancel={() => setCreating(false)}
         />
       ) : selectedKey && (
-        <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} allSprints={(sprints.data?.values ?? []) as Sprint[]} promptFor={promptFor} />
+        <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} allSprints={(sprints.data?.values ?? []) as Sprint[]} promptFor={promptFor} onOpen={setSelectedKey} />
       )}
     </div>
   )

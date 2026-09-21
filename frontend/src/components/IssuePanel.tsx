@@ -14,9 +14,10 @@ type Props = {
   meta: Meta
   allSprints: Sprint[]
   promptFor: (key: string, summary: string) => string
+  onOpen: (key: string) => void
 }
 
-export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, allSprints, promptFor }: Props) {
+export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, allSprints, promptFor, onOpen }: Props) {
   const issue = useQuery({ queryKey: ['issue', issueKey], queryFn: () => fetchIssue(issueKey) })
   const comments = useQuery({ queryKey: ['comments', issueKey], queryFn: () => fetchComments(issueKey) })
   const [copied, setCopied] = useState(false)
@@ -49,7 +50,7 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
         <dt>Assignee</dt><dd><AssigneeSelect issue={issue.data} meta={meta} /></dd>
         <dt>Reporter</dt><dd>{f.reporter?.displayName}</dd>
         <dt>Priority</dt><dd>{f.priority?.name}</dd>
-        {f.parent && <><dt>Parent</dt><dd>{f.parent.key} {f.parent.fields.summary}</dd></>}
+        {f.parent && <><dt>Parent</dt><dd><button type="button" className="link inline" onClick={() => onOpen(f.parent!.key)}>{f.parent.key}</button> {f.parent.fields.summary}</dd></>}
         {sprints.length > 0 && <><dt>Sprint</dt><dd>{sprints.map((s) => s.name).join(', ')}</dd></>}
         <dt>Labels</dt><dd><LabelEditor issue={issue.data} meta={meta} /></dd>
         <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
@@ -61,6 +62,20 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
         <>
           <button type="button" className="link editlink" onClick={() => setEditing(true)}>Edit fields…</button>
           <section className="rich" dangerouslySetInnerHTML={{ __html: issue.data.renderedFields?.description || '<p class="muted">No description</p>' }} />
+        </>
+      )}
+      {(f.subtasks?.length ?? 0) > 0 && (
+        <>
+          <h3>Subtasks <span className="muted">({f.subtasks!.filter((s) => s.fields.status.statusCategory.key === 'done').length}/{f.subtasks!.length} done)</span></h3>
+          <ul className="subtasks">
+            {f.subtasks!.map((s) => (
+              <li key={s.key} className={s.fields.status.statusCategory.key === 'done' ? 'done' : ''}>
+                <button type="button" className="link inline" onClick={() => onOpen(s.key)}>{s.key}</button>
+                <span className="sum">{s.fields.summary}</span>
+                <span className={`status ${s.fields.status.statusCategory.key}`}>{s.fields.status.name}</span>
+              </li>
+            ))}
+          </ul>
         </>
       )}
       <h3>Comments {comments.data && <span className="muted">({comments.data.comments.length})</span>}</h3>

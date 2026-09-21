@@ -51,6 +51,7 @@ describe('matchesQuick', () => {
     expect(matchesQuick(withEpic, q({ epics: ['none'] }))).toBe(false)
     expect(matchesQuick(i, q({ epics: ['none'] }))).toBe(true)
     expect(matchesQuick(withEpic, q({ labels: ['a', 'z'] }))).toBe(true)
+    expect(matchesQuick(withEpic, q({ labels: ['A'] }))).toBe(true) // case-insensitive
     expect(matchesQuick(withEpic, q({ labels: ['z'] }))).toBe(false)
   })
 })

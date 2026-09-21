@@ -87,19 +87,26 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
     'st:',
   )
   const statusSelected = [...filter.statusCategories.map((c) => `cat:${c}`), ...filter.statuses.map((s) => `st:${s}`)]
-  const onStatus = (vals: string[]) =>
-    onChange({
-      ...filter,
-      statusCategories: vals.filter((v) => v.startsWith('cat:')).map((v) => v.slice(4) as StatusCategory),
-      statuses: vals.filter((v) => v.startsWith('st:')).map((v) => v.slice(3)),
-    })
+  const doneNames = new Set(meta.statuses.filter((s) => s.statusCategory.key === 'done').map((s) => s.name))
+  const onStatus = (vals: string[]) => {
+    const statusCategories = vals.filter((v) => v.startsWith('cat:')).map((v) => v.slice(4) as StatusCategory)
+    const statuses = vals.filter((v) => v.startsWith('st:')).map((v) => v.slice(3))
+    // "Unresolved" would hide every Done ticket, so drop it when a Done status or category is chosen.
+    const wantsDone = statusCategories.includes('done') || statuses.some((n) => doneNames.has(n))
+    onChange({ ...filter, statusCategories, statuses, unresolvedOnly: wantsDone ? false : filter.unresolvedOnly })
+  }
 
   const typeOptions: Option[] = keepSelected(uniqBy(issueTypes, (t) => t.name).map((t) => ({ value: t.name, label: t.name })), filter.issueTypes)
-  const inResults = new Set(issues.flatMap((i) => i.fields.labels))
-  const labelOptions: Option[] = [
-    ...meta.labels.filter((l) => inResults.has(l)).map((l) => ({ value: l, label: l, group: 'In results' })),
-    ...meta.labels.filter((l) => !inResults.has(l)).map((l) => ({ value: l, label: l, group: 'All labels' })),
-  ]
+  // One entry per label regardless of case (Jira keeps "SRE" and "sre" apart; the JQL matches all spellings).
+  const inResults = new Set(issues.flatMap((i) => i.fields.labels.map((l) => l.toLowerCase())))
+  const folded = [...new Map(meta.labels.map((l) => [l.toLowerCase(), l] as [string, string])).values()]
+  const labelOptions: Option[] = keepSelected(
+    [
+      ...folded.filter((l) => inResults.has(l.toLowerCase())).map((l) => ({ value: l, label: l, group: 'In results' })),
+      ...folded.filter((l) => !inResults.has(l.toLowerCase())).map((l) => ({ value: l, label: l, group: 'All labels' })),
+    ],
+    filter.labels,
+  )
   const epicOptions: Option[] = [
     { value: 'none', label: 'No epic', group: 'Special' },
     ...epics.map((e) => ({ value: e.key, label: `${e.key} · ${e.fields.summary}`, group: 'Epics' })),
@@ -200,7 +207,7 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
           <option value={0}>Updated: any time</option>
           {[7, 14, 30, 90].map((d) => <option key={d} value={d}>Updated ≤ {d}d</option>)}
         </select>
-        <label className="check">
+        <label className="check" title="Only issues without a resolution. Cleared automatically when you pick a Done status.">
           <input type="checkbox" checked={filter.unresolvedOnly} onChange={(e) => set('unresolvedOnly', e.target.checked)} /> Unresolved
         </label>
         <span className="sort">

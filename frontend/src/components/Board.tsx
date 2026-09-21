@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
 import { matchesQuick, pickTransition, placeIssues } from '../board'
 import MultiSelect from './MultiSelect'
-import { initials } from './ResultList'
+import { initials, SubtaskBadge } from './ResultList'
 
 type Props = {
   meta: Meta
@@ -76,7 +76,10 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([key, summary]) => ({ value: key, label: summary })),
   ]
-  const labelOptions = [...new Set(all.flatMap((i) => i.fields.labels))].sort().map((l) => ({ value: l, label: l }))
+  // Labels folded case-insensitively (Jira keeps "SRE" and "sre" apart); first-seen casing is displayed.
+  const labelOptions = [...new Map(all.flatMap((i) => i.fields.labels).map((l) => [l.toLowerCase(), l] as [string, string]).reverse()).values()]
+    .sort((a, b) => a.localeCompare(b))
+    .map((l) => ({ value: l, label: l }))
   const assignees = [...new Map((issues.data ?? []).flatMap((i) => (i.fields.assignee ? [[i.fields.assignee.accountId, i.fields.assignee]] : [])) as [string, NonNullable<Issue['fields']['assignee']>][]).values()]
     .filter((u) => u.accountId !== me)
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
@@ -155,6 +158,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
                       <div className="cardtop">
                         {f.issuetype.iconUrl && <img src={f.issuetype.iconUrl} alt={f.issuetype.name} title={f.issuetype.name} />}
                         <span className="key">{i.key}</span>
+                        <SubtaskBadge issue={i} />
                         {f.priority?.iconUrl && <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} />}
                         {f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="avatar empty" title="Unassigned">–</span>}
                       </div>

@@ -60,9 +60,12 @@ export type IssueFields = {
   resolution: Named | null
   project: { key: string; name: string }
   parent?: { key: string; fields: { summary: string; issuetype: Named } }
+  subtasks?: Subtask[]
   description?: unknown
   [custom: string]: unknown
 }
+
+export type Subtask = { id: string; key: string; fields: { summary: string; status: Status; issuetype: Named; priority?: Named | null } }
 
 export type Issue = {
   id: string
@@ -75,7 +78,7 @@ export type SearchPage = { issues: Issue[]; nextPageToken?: string; isLast: bool
 
 const BASE_FIELDS = [
   'summary', 'status', 'assignee', 'reporter', 'priority', 'issuetype',
-  'labels', 'updated', 'created', 'parent', 'project', 'resolution',
+  'labels', 'updated', 'created', 'parent', 'project', 'resolution', 'subtasks',
 ]
 
 export const search = (jql: string, sprintField: string | undefined, nextPageToken?: string) =>

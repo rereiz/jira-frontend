@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countJql, defaultFilter, quote, toJql, type FilterState } from './jql'
+import { countJql, defaultFilter, labelVariants, quote, toJql, type FilterState } from './jql'
 
 const f = (over: Partial<FilterState>): FilterState => ({ ...defaultFilter, involvement: 'any', unresolvedOnly: false, ...over })
 
@@ -29,6 +29,18 @@ describe('toJql', () => {
     expect(toJql(f({ ...base, labelsMode: 'all' })).jql).toBe(
       'project in ("QD") AND labels = "SRE" AND labels = "observability" ORDER BY updated DESC',
     )
+  })
+
+  it('labels match every case variant Jira has', () => {
+    const variants = labelVariants(['SRE', 'sre', 'AWS', 'other'])
+    expect(variants).toEqual({ sre: ['SRE', 'sre'], aws: ['AWS'], other: ['other'] })
+    expect(toJql(f({ projects: ['QD'], labels: ['sre', 'AWS'] }), variants).jql).toBe(
+      'project in ("QD") AND labels in ("SRE", "sre", "AWS") ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], labels: ['sre', 'AWS'], labelsMode: 'all' }), variants).jql).toBe(
+      'project in ("QD") AND labels in ("SRE", "sre") AND labels = "AWS" ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], labels: ['New'] }), variants).jql).toBe('project in ("QD") AND labels in ("New") ORDER BY updated DESC')
   })
 
   it('sprint variants', () => {
