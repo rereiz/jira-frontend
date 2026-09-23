@@ -7,14 +7,15 @@
 - **Project-aware options**: statuses and types come from the selected projects' workflows, epics
   from those projects, labels present in the results are listed first, and the assignee list shows
   people active in the project first (suspended and deactivated accounts are hidden).
-- **JQL escape hatch**: the generated JQL is always visible and editable; run your own, then jump
-  back to the structured filters. Your saved Jira filters are one click away.
+- **JQL escape hatch**: "Show JQL" reveals the generated query; edit it and press Enter to run
+  your own, then jump back to the structured filters. Your saved Jira filters are one click away.
+- **Active filters stand out** (blue outline) and "Reset filters" returns to the default view.
 - **Saved views** (localStorage) and **URL-mirrored state**, so any view is bookmarkable.
 - **Grouping** by status category, sprint or epic (epics in rank order); approximate total count;
   load more.
 - **Drag to re-rank** when sorted by rank; epic groups can be re-ranked too.
 - **Keyboard**: `j`/`k` move, `Enter` open, `x` select, `c` copy prompt, `o` open in Jira,
-  `n` new issue, `/` focus text search, `Esc` close.
+  `n` new issue, `/` focus text search, `Esc` close, `?` shows this list in the app.
 
 ## Issue panel
 - Fields, sprint, parent epic, labels, rendered description and comments (Jira's own HTML).
@@ -52,4 +53,4 @@ clear the parent epic, for all selected issues at once, with per-issue results.
 ## Hand off to Claude Code
 Every row and card carries a filled prompt as drag text — drop it on a terminal running Claude
 Code and it pastes. Or click the `⧉ prompt` button beside a key, `Copy prompt` in the panel, or
-press `c`. The template is editable (toolbar → "prompt template") with `{key}`, `{summary}`, `{url}`.
+press `c`. The template is editable (`?` menu → "Edit prompt template") with `{key}`, `{summary}`, `{url}`.

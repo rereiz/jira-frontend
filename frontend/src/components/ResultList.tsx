@@ -60,6 +60,17 @@ export function SubtaskBadge({ issue }: { issue: Issue }) {
   )
 }
 
+/** Up to `max` label chips on one line; the rest fold into a "+N" chip whose tooltip lists them. */
+export function Labels({ labels, max = 3 }: { labels: string[]; max?: number }) {
+  const shown = labels.slice(0, max), rest = labels.slice(max)
+  return (
+    <>
+      {shown.map((l) => <span key={l} className="label">{l}</span>)}
+      {rest.length > 0 && <span className="label more-labels" title={rest.join(', ')}>+{rest.length}</span>}
+    </>
+  )
+}
+
 type Props = {
   groups: Group[]
   selectedKey: string | null
@@ -125,7 +136,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
       <thead>
         <tr>
           <th className="check"><input type="checkbox" title="Select all loaded" checked={selected.size > 0 && groups.every((g) => g.issues.every((i) => selected.has(i.key)))} onChange={onToggleAll} /></th>
-          <th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th>Pri</th><th>Labels</th><th>Sprint</th><th>Updated</th>
+          <th>Key</th><th>Summary</th><th>Status</th><th>Assignee</th><th className="pri">Pri</th><th className="labels">Labels</th><th className="sprint">Sprint</th><th className="updated">Updated</th>
         </tr>
       </thead>
       {groups.map((g) => (
@@ -136,7 +147,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
               onClick={() => toggle(g.name)}
               {...(g.key ? dragProps({ kind: 'epic', key: g.key, group: 'epics' }, epicKeys, g.name.slice(g.key.length + 1)) : {})}
             >
-              <td colSpan={9}>{collapsed.has(g.name) ? '▸' : '▾'} {g.name} <span className="muted">({g.issues.length})</span></td>
+              <td colSpan={9}><span className="chev">{collapsed.has(g.name) ? '▸' : '▾'}</span>{g.name} <span className="muted">({g.issues.length})</span></td>
             </tr>
           )}
           {!collapsed.has(g.name) && g.issues.map((i) => {
@@ -164,13 +175,13 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                     {copiedKey === i.key ? '✓ copied' : '⧉ prompt'}
                   </button>
                 </td>
-                <td className="summary">{f.summary}{f.parent && <span className="muted"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} /></td>
+                <td className="summary">{f.summary}{f.parent && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} /></td>
                 <td><span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span></td>
                 <td>{f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="muted">—</span>}</td>
-                <td>{f.priority?.iconUrl ? <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} /> : f.priority?.name}</td>
-                <td className="labels">{f.labels.map((l) => <span key={l} className="label">{l}</span>)}</td>
-                <td className="muted sprint">{currentSprint(i, sprintField)?.name}</td>
-                <td className="muted" title={new Date(f.updated).toLocaleString()}>{ago(f.updated)}</td>
+                <td className="pri">{f.priority?.iconUrl ? <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} /> : f.priority?.name}</td>
+                <td className="labels"><Labels labels={f.labels} /></td>
+                <td className="sprint">{currentSprint(i, sprintField)?.name}</td>
+                <td className="updated" title={new Date(f.updated).toLocaleString()}>{ago(f.updated)}</td>
               </tr>
             )
           })}

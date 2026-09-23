@@ -5,12 +5,24 @@ import Board from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
 import Reports from './components/Reports'
-import FilterBar from './components/FilterBar'
+import FilterBar, { SortControl } from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
 import { countJql, defaultFilter, labelVariants, toJql, type FilterState } from './jql'
 import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
 import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
+
+const SHORTCUTS: [string, string][] = [
+  ['j / k', 'Next / previous issue'],
+  ['Enter', 'Open issue'],
+  ['Esc', 'Close panel'],
+  ['x', 'Select for bulk change'],
+  ['c', 'Copy Claude Code prompt'],
+  ['o', 'Open in Jira'],
+  ['n', 'New issue'],
+  ['/', 'Focus search'],
+  ['?', 'This help'],
+]
 
 export default function App() {
   const [filter, setFilter] = useState<FilterState>(() => filterFromUrl() ?? defaultFilter)
@@ -19,6 +31,7 @@ export default function App() {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [template, setTemplate] = useState(loadTemplate)
   const [creating, setCreating] = useState(false)
+  const [help, setHelp] = useState(false)
   type View = 'list' | 'board' | 'reports'
   const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'reports' ? v : 'list' })
   const switchView = (v: View) => { setView(v); localStorage.setItem('jira-front.view', v) }
@@ -89,11 +102,13 @@ export default function App() {
       const typing = t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'
       if (e.key === 'Escape') {
         if (typing) t.blur()
+        else if (help) setHelp(false)
         else if (creating) setCreating(false)
         else setSelectedKey(null)
         return
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === '?') { setHelp((h) => !h); return }
       if (e.key === '/') { e.preventDefault(); textRef.current?.focus(); return }
       if (e.key === 'n') { setCreating(true); return }
       if (e.key === 'o' && selectedKey) { window.open(`${site}/browse/${selectedKey}`, '_blank'); return }
@@ -114,7 +129,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ordered, selectedKey, site, issues, template, creating, view])
+  }, [ordered, selectedKey, site, issues, template, creating, view, help])
 
   const updateViews = (next: SavedView[]) => { saveViews(next); setViews(next) }
 
@@ -122,12 +137,32 @@ export default function App() {
   if (meta.error || !meta.data) return <main className="center error">Cannot reach backend: {String(meta.error)}</main>
 
   return (
-    <div className={selectedKey || creating ? 'app with-panel' : 'app'}>
-      <div className="viewswitch">
-        <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => switchView('list')}>List</button>
-        <button type="button" className={view === 'board' ? 'on' : ''} onClick={() => switchView('board')}>Board</button>
-        <button type="button" className={view === 'reports' ? 'on' : ''} onClick={() => switchView('reports')}>Reports</button>
-      </div>
+    <div className={['app', (selectedKey || creating) && 'with-panel', view !== 'list' && 'nofilters'].filter(Boolean).join(' ')}>
+      <header className="topbar">
+        <span className="brand"><span className="logo">J</span>Jira Front</span>
+        <nav className="tabs">
+          {(['list', 'board', 'reports'] as View[]).map((v) => (
+            <button key={v} type="button" className={view === v ? 'on' : ''} onClick={() => switchView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>
+          ))}
+        </nav>
+        <span className="grow" />
+        <button type="button" className="primary" onClick={() => setCreating(true)} title="New issue (n)">+ New issue</button>
+        <div className="help">
+          <button type="button" className={help ? 'icon on' : 'icon'} title="Keyboard shortcuts (?)" onClick={() => setHelp(!help)}>?</button>
+          {help && (
+            <div className="help-pop">
+              <h4>Keyboard</h4>
+              <table>
+                <tbody>
+                  {SHORTCUTS.map(([k, what]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{what}</td></tr>)}
+                </tbody>
+              </table>
+              <p className="muted small">Drag a row or card into a terminal to paste the Claude Code prompt.</p>
+              <button type="button" className="link" onClick={() => { setHelp(false); editTemplate() }}>Edit prompt template…</button>
+            </div>
+          )}
+        </div>
+      </header>
       {view === 'reports' ? (
         <main>
           <Reports sprintField={sprintField} boardId={boardId} onBoardChange={(id) => { setBoardId(id); localStorage.setItem('jira-front.boardId', String(id)) }} />
@@ -162,25 +197,21 @@ export default function App() {
       />
       <main>
         <div className="toolbar">
-          <span className="muted">
-            {results.isFetching && !results.isFetchingNextPage ? 'Searching…' : `${issues.length} loaded`}
-            {count.data && ` of ~${count.data.count}`}
+          <span className="count">
+            {results.isFetching && !results.isFetchingNextPage ? 'Searching…' : <><strong>{issues.length}</strong> loaded</>}
+            {count.data && <> of ~{count.data.count}</>}
           </span>
-          <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
-            {(Object.keys(GROUP_LABELS) as GroupBy[]).map((g) => <option key={g} value={g}>{GROUP_LABELS[g]}</option>)}
+          <select value={groupBy} className={groupBy !== 'none' ? 'active' : ''} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
+            {(Object.keys(GROUP_LABELS) as GroupBy[]).map((g) => <option key={g} value={g}>{g === 'none' ? 'Group: none' : `Group: ${GROUP_LABELS[g]}`}</option>)}
           </select>
+          <SortControl filter={filter} onChange={setFilter} />
           {canRank ? (
-            <span className="muted">{rank.isPending ? 'Saving order…' : 'Drag rows to re-rank'}</span>
+            <span className="muted small">{rank.isPending ? 'Saving order…' : 'Drag rows to re-rank'}</span>
           ) : (
-            <button type="button" className="link" onClick={() => setFilter({ ...filter, raw: null, orderBy: { field: 'Rank', dir: 'ASC' } })}>
+            <button type="button" className="link small" onClick={() => setFilter({ ...filter, raw: null, orderBy: { field: 'Rank', dir: 'ASC' } })}>
               Sort by rank to reorder
             </button>
           )}
-          <button type="button" onClick={() => setCreating(true)} title="New issue (n)">+ New issue</button>
-          <span className="muted keys">
-            j/k move · Enter open · x select · c copy prompt · o open in Jira · n new · / search ·{' '}
-            <button type="button" className="link" onClick={editTemplate}>prompt template</button>
-          </span>
         </div>
         {results.error && <p className="error">{String(results.error)}</p>}
         {rank.error && <p className="error">Re-rank failed: {String(rank.error)}</p>}

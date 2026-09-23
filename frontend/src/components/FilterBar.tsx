@@ -23,6 +23,21 @@ type Props = {
 const PINNED = ['QD', 'PDI']
 const ORDER_FIELDS: OrderField[] = ['updated', 'created', 'priority', 'Rank', 'status', 'key']
 
+/** Sort field + direction toggle; lives in the list toolbar next to grouping. */
+export function SortControl({ filter, onChange }: { filter: FilterState; onChange: (f: FilterState) => void }) {
+  const set = (orderBy: FilterState['orderBy']) => onChange({ ...filter, orderBy })
+  return (
+    <span className="sort">
+      <select value={filter.orderBy.field} disabled={filter.raw !== null} onChange={(e) => set({ ...filter.orderBy, field: e.target.value as OrderField })}>
+        {ORDER_FIELDS.map((f) => <option key={f} value={f}>Sort: {f}</option>)}
+      </select>
+      <button type="button" disabled={filter.raw !== null} title={filter.orderBy.dir === 'ASC' ? 'Ascending' : 'Descending'} onClick={() => set({ ...filter.orderBy, dir: filter.orderBy.dir === 'ASC' ? 'DESC' : 'ASC' })}>
+        {filter.orderBy.dir === 'ASC' ? '↑' : '↓'}
+      </button>
+    </span>
+  )
+}
+
 function uniqBy<T>(xs: T[], key: (x: T) => string): T[] {
   const seen = new Set<string>()
   return xs.filter((x) => !seen.has(key(x)) && seen.add(key(x)))
@@ -47,6 +62,10 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
 
   const [jqlDraft, setJqlDraft] = useState(jql)
   useEffect(() => setJqlDraft(jql), [jql])
+  const [showJql, setShowJql] = useState(() => localStorage.getItem('jira-front.showJql') === '1')
+  const toggleJql = () => { setShowJql(!showJql); localStorage.setItem('jira-front.showJql', showJql ? '0' : '1') }
+  const same = (a: FilterState, b: FilterState) => JSON.stringify(a) === JSON.stringify(b)
+  const isDefault = same(filter, defaultFilter)
 
   // Assignee choices: people actually holding issues in the selected projects (or in the projects of the
   // loaded results when none is selected), then everyone else assignable in the first selected project.
@@ -139,31 +158,37 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
   return (
     <div className="filterbar">
       <div className="views">
-        <button type="button" className="chip" onClick={() => onChange(defaultFilter)}>My work</button>
+        <span className="views-title">Views</span>
+        <button type="button" className={isDefault ? 'chip on' : 'chip'} onClick={() => onChange(defaultFilter)}>My work</button>
         {views.map((v) => (
-          <span key={v.name} className="chip">
+          <span key={v.name} className={same(filter, v.filter) ? 'chip on' : 'chip'}>
             <button type="button" onClick={() => onChange(v.filter)}>{v.name}</button>
             <button type="button" className="x" title="Delete view" onClick={() => onDeleteView(v.name)}>×</button>
           </span>
         ))}
-        <button type="button" className="link" onClick={() => { const n = prompt('View name'); if (n) onSaveView(n) }}>Save view…</button>
+        <button type="button" className="link small" onClick={() => { const n = prompt('View name'); if (n) onSaveView(n) }}>Save current…</button>
         {meta.filters.length > 0 && (
           <select value="" onChange={(e) => { const f = meta.filters.find((f) => f.id === e.target.value); if (f) onChange({ ...defaultFilter, raw: f.jql }) }}>
             <option value="">Jira filters…</option>
             {meta.filters.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         )}
+        <span className="grow" />
+        {!isDefault && !raw && <button type="button" className="link small" onClick={() => onChange(defaultFilter)}>Reset filters</button>}
+        <button type="button" className={showJql || raw ? 'link small on' : 'link small'} onClick={toggleJql} title="Show the generated JQL; edit it to run your own query">
+          {showJql || raw ? 'Hide JQL' : 'Show JQL'}
+        </button>
       </div>
 
       <fieldset className="controls" disabled={raw}>
-        <select value={filter.involvement} onChange={(e) => set('involvement', e.target.value as 'any' | 'mine')}>
-          <option value="mine">Involving me</option>
-          <option value="any">Anyone</option>
+        <select value={filter.involvement} className={filter.involvement !== 'mine' ? 'active' : ''} onChange={(e) => set('involvement', e.target.value as 'any' | 'mine')}>
+          <option value="mine">Involving: me</option>
+          <option value="any">Involving: anyone</option>
         </select>
-        <select value={assigneeValue} onChange={(e) => onAssignee(e.target.value)}>
+        <select value={assigneeValue} className={filter.assignee !== 'any' ? 'active' : ''} onChange={(e) => onAssignee(e.target.value)}>
           <option value="any">Assignee: any</option>
           <option value="me">Assignee: me</option>
-          <option value="unassigned">Unassigned</option>
+          <option value="unassigned">Assignee: unassigned</option>
           {typeof filter.assignee === 'object' && !allPeople.some((u) => u.accountId === (filter.assignee as { accountId: string }).accountId) && (
             <option value={assigneeValue}>{filter.assignee.displayName}</option>
           )}
@@ -182,11 +207,11 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
         <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} {...negProps('status')} />
         <MultiSelect label="Type" options={typeOptions} selected={filter.issueTypes} onChange={(v) => set('issueTypes', v)} {...negProps('issueTypes')} />
         <MultiSelect label="Epic" options={epicOptions} selected={filter.epics} onChange={(v) => set('epics', v)} {...negProps('epics')} />
-        <select value={sprintValue} onChange={(e) => onSprint(e.target.value)}>
+        <select value={sprintValue} className={filter.sprint !== 'any' ? 'active' : ''} onChange={(e) => onSprint(e.target.value)}>
           <option value="any">Sprint: any</option>
-          <option value="active">Active sprint</option>
-          <option value="future">Future sprints</option>
-          <option value="none">No sprint</option>
+          <option value="active">Sprint: active</option>
+          <option value="future">Sprint: future</option>
+          <option value="none">Sprint: none</option>
           {typeof filter.sprint === 'object' && !sprints.some((s) => s.id === (filter.sprint as { id: number }).id) && (
             <option value={sprintValue}>{filter.sprint.name}</option>
           )}
@@ -203,40 +228,35 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
         <input
           ref={textRef}
           className="text"
-          placeholder="Text or issue key  ( / )"
+          placeholder="Search text or issue key…  ( / )"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && set('text', text)}
         />
-        <select value={filter.updatedWithinDays ?? 0} onChange={(e) => set('updatedWithinDays', Number(e.target.value) || null)}>
+        <select value={filter.updatedWithinDays ?? 0} className={filter.updatedWithinDays ? 'active' : ''} onChange={(e) => set('updatedWithinDays', Number(e.target.value) || null)}>
           <option value={0}>Updated: any time</option>
-          {[7, 14, 30, 90].map((d) => <option key={d} value={d}>Updated ≤ {d}d</option>)}
+          {[7, 14, 30, 90].map((d) => <option key={d} value={d}>Updated: last {d} days</option>)}
         </select>
         <label className="check" title="Only issues without a resolution. Cleared automatically when you pick a Done status.">
           <input type="checkbox" checked={filter.unresolvedOnly} onChange={(e) => set('unresolvedOnly', e.target.checked)} /> Unresolved
         </label>
-        <span className="sort">
-          <select value={filter.orderBy.field} onChange={(e) => set('orderBy', { ...filter.orderBy, field: e.target.value as OrderField })}>
-            {ORDER_FIELDS.map((f) => <option key={f} value={f}>Sort: {f}</option>)}
-          </select>
-          <button type="button" onClick={() => set('orderBy', { ...filter.orderBy, dir: filter.orderBy.dir === 'ASC' ? 'DESC' : 'ASC' })}>
-            {filter.orderBy.dir === 'ASC' ? '↑' : '↓'}
-          </button>
-        </span>
+        {!bounded && <span className="hint">No narrowing filter, so only the last 30 days are shown</span>}
       </fieldset>
 
-      <div className="jqlrow">
-        <input
-          className={raw ? 'jql raw' : 'jql'}
-          value={jqlDraft}
-          onChange={(e) => setJqlDraft(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && applyRaw()}
-          spellCheck={false}
-        />
-        {jqlDraft !== jql && <button type="button" onClick={applyRaw}>Run</button>}
-        {raw && <button type="button" className="link" onClick={() => set('raw', null)}>Back to filters</button>}
-        {!bounded && <span className="hint">No restrictive filter: limited to last 30 days</span>}
-      </div>
+      {(showJql || raw) && (
+        <div className="jqlrow">
+          <input
+            className={raw ? 'jql raw' : 'jql'}
+            value={jqlDraft}
+            onChange={(e) => setJqlDraft(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && applyRaw()}
+            spellCheck={false}
+            title="Generated JQL. Edit and press Enter to run your own query."
+          />
+          {jqlDraft !== jql && <button type="button" className="primary" onClick={applyRaw}>Run</button>}
+          {raw && <button type="button" onClick={() => set('raw', null)}>Back to filters</button>}
+        </div>
+      )}
     </div>
   )
 }

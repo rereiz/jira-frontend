@@ -110,10 +110,10 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
           </select>
         )}
         <input placeholder="Quick filter…" value={text} onChange={(e) => setText(e.target.value)} />
-        <select value={assignee} onChange={(e) => setAssignee(e.target.value)} title="Show cards assigned to">
+        <select value={assignee} className={assignee !== 'any' ? 'active' : ''} onChange={(e) => setAssignee(e.target.value)} title="Show cards assigned to">
           <option value="any">Assignee: anyone</option>
-          <option value={me}>Me</option>
-          <option value="unassigned">Unassigned</option>
+          <option value={me}>Assignee: me</option>
+          <option value="unassigned">Assignee: unassigned</option>
           {assignees.length > 0 && (
             <optgroup label="On this board">
               {assignees.map((u) => <option key={u.accountId} value={u.accountId}>{u.displayName}</option>)}
@@ -129,7 +129,12 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
         </span>
         {(move.error || rank.error || issues.error || config.error) && <span className="error">{String(move.error ?? rank.error ?? issues.error ?? config.error)}</span>}
       </div>
-      {active?.goal && sprintId === active.id && <p className="muted small goal">Sprint goal: {active.goal}</p>}
+      {active?.goal && sprintId === active.id && (
+        <details className="goal">
+          <summary>Sprint goal</summary>
+          <p>{active.goal}</p>
+        </details>
+      )}
       {placed && (
         <div className="columns">
           {placed.columns.map((c, ci) => (
@@ -140,7 +145,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}
               onDrop={(e) => { e.preventDefault(); onDrop(ci, over?.key) }}
             >
-              <header title={c.statusNames.join(', ')}>{c.name} <span className="muted">{visible(c.issues).length}</span></header>
+              <header title={c.statusNames.join(', ')}>{c.name} <span className="count">{visible(c.issues).length}</span></header>
               <div className="cards">
                 {visible(c.issues).map((i) => {
                   const f = i.fields

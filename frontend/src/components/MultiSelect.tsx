@@ -34,7 +34,7 @@ export default function MultiSelect({ label, options, selected, onChange, negate
   return (
     <div className="ms" ref={root}>
       <button type="button" className={selected.length ? (negated ? 'ms-btn active not' : 'ms-btn active') : 'ms-btn'} onClick={() => setOpen(!open)}>
-        <span className="ms-label">{label}{negated && selected.length > 0 && <b> not</b>}</span> {summary}
+        <span className="ms-label">{label}{negated && selected.length > 0 && <b> not</b>}:</span> <span className="ms-value" title={summary}>{summary}</span>
       </button>
       {open && (
         <div className="ms-pop">
