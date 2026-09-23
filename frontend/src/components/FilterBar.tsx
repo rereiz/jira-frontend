@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type RefObject } from 'react'
 import { assignableUsers, fetchActiveAssignees, fetchProjectStatuses, splitActive, type Issue, type Meta, type Sprint } from '../api'
-import { CATEGORY_NAMES, defaultFilter, type FilterState, type OrderField, type StatusCategory } from '../jql'
+import { CATEGORY_NAMES, defaultFilter, type FilterState, type NegatableFilter, type OrderField, type StatusCategory } from '../jql'
 import type { SavedView } from '../views'
 import MultiSelect, { type Option } from './MultiSelect'
 
@@ -30,6 +30,11 @@ function uniqBy<T>(xs: T[], key: (x: T) => string): T[] {
 
 export default function FilterBar({ filter, onChange, meta, jql, bounded, sprints, epics, issues, views, onSaveView, onDeleteView, textRef }: Props) {
   const set = <K extends keyof FilterState>(k: K, v: FilterState[K]) => onChange({ ...filter, [k]: v })
+  const negate = filter.negate ?? []
+  const negProps = (f: NegatableFilter) => ({
+    negated: negate.includes(f),
+    onNegate: (on: boolean) => set('negate', on ? [...negate.filter((x) => x !== f), f] : negate.filter((x) => x !== f)),
+  })
   const raw = filter.raw !== null
 
   const [text, setText] = useState(filter.text)
@@ -91,8 +96,8 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
   const onStatus = (vals: string[]) => {
     const statusCategories = vals.filter((v) => v.startsWith('cat:')).map((v) => v.slice(4) as StatusCategory)
     const statuses = vals.filter((v) => v.startsWith('st:')).map((v) => v.slice(3))
-    // "Unresolved" would hide every Done ticket, so drop it when a Done status or category is chosen.
-    const wantsDone = statusCategories.includes('done') || statuses.some((n) => doneNames.has(n))
+    // "Unresolved" would hide every Done ticket, so drop it when a Done status or category is chosen (not when excluded).
+    const wantsDone = !negate.includes('status') && (statusCategories.includes('done') || statuses.some((n) => doneNames.has(n)))
     onChange({ ...filter, statusCategories, statuses, unresolvedOnly: wantsDone ? false : filter.unresolvedOnly })
   }
 
@@ -174,9 +179,9 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
           )}
         </select>
         <MultiSelect label="Project" options={projectOptions} selected={filter.projects} onChange={(v) => set('projects', v)} />
-        <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} />
-        <MultiSelect label="Type" options={typeOptions} selected={filter.issueTypes} onChange={(v) => set('issueTypes', v)} />
-        <MultiSelect label="Epic" options={epicOptions} selected={filter.epics} onChange={(v) => set('epics', v)} />
+        <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} {...negProps('status')} />
+        <MultiSelect label="Type" options={typeOptions} selected={filter.issueTypes} onChange={(v) => set('issueTypes', v)} {...negProps('issueTypes')} />
+        <MultiSelect label="Epic" options={epicOptions} selected={filter.epics} onChange={(v) => set('epics', v)} {...negProps('epics')} />
         <select value={sprintValue} onChange={(e) => onSprint(e.target.value)}>
           <option value="any">Sprint: any</option>
           <option value="active">Active sprint</option>
@@ -188,8 +193,8 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
           {sprints.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name} ({s.state})</option>)}
         </select>
         <span className="labels">
-          <MultiSelect label="Labels" options={labelOptions} selected={filter.labels} onChange={(v) => set('labels', v)} />
-          {filter.labels.length > 1 && (
+          <MultiSelect label="Labels" options={labelOptions} selected={filter.labels} onChange={(v) => set('labels', v)} {...negProps('labels')} />
+          {filter.labels.length > 1 && !negate.includes('labels') && (
             <button type="button" className="link" onClick={() => set('labelsMode', filter.labelsMode === 'any' ? 'all' : 'any')}>
               match {filter.labelsMode}
             </button>
@@ -198,7 +203,7 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
         <input
           ref={textRef}
           className="text"
-          placeholder="Text search  ( / )"
+          placeholder="Text or issue key  ( / )"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && set('text', text)}

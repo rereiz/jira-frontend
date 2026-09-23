@@ -46,6 +46,13 @@ input[type="checkbox"] { border: none; padding: 0; margin: 0; }
 
 .ms { position: relative; }
 .ms-btn.active { border-color: var(--accent); }
+.ms-btn.not { border-color: #de350b; }
+.ms-btn.not .ms-label b { color: #de350b; }
+.ms-mode { display: flex; margin-bottom: 4px; }
+.ms-mode button { flex: 1; border-radius: 0; font-size: 12px; padding: 2px 6px; }
+.ms-mode button:first-child { border-radius: 3px 0 0 3px; }
+.ms-mode button:last-child { border-radius: 0 3px 3px 0; border-left: none; }
+.ms-mode button.on { background: var(--sel); color: var(--accent); font-weight: 600; }
 .ms-label { color: var(--muted); }
 .ms-pop { position: absolute; z-index: 10; top: 100%; left: 0; margin-top: 4px; min-width: 240px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.15); padding: 6px; }
 .ms-pop > input { width: 100%; margin-bottom: 4px; }

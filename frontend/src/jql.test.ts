@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countJql, defaultFilter, labelVariants, quote, toJql, type FilterState } from './jql'
+import { countJql, defaultFilter, issueKeys, labelVariants, quote, toJql, type FilterState } from './jql'
 
 const f = (over: Partial<FilterState>): FilterState => ({ ...defaultFilter, involvement: 'any', unresolvedOnly: false, ...over })
 
@@ -11,14 +11,22 @@ describe('toJql', () => {
     })
   })
 
+  it('an issue key in the text box becomes a direct key lookup, ignoring other filters', () => {
+    expect(toJql({ ...defaultFilter, text: 'QD-6706' }).jql).toBe('key in (QD-6706) ORDER BY updated DESC')
+    expect(toJql(f({ text: ' qd-1, QD-2 qd-1 ', projects: ['PDI'] })).jql).toBe('key in (QD-1, QD-2) ORDER BY updated DESC')
+    expect(issueKeys('QD-1 fix login')).toBeNull()
+    expect(issueKeys('QD-')).toBeNull()
+    expect(issueKeys('')).toBeNull()
+  })
+
   it('quotes and escapes values', () => {
     expect(quote('a "b" \\c')).toBe('"a \\"b\\" \\\\c"')
     expect(toJql(f({ text: ' say "hi" ' })).jql).toBe('text ~ "say \\"hi\\"" ORDER BY updated DESC')
   })
 
-  it('named statuses take precedence over categories', () => {
+  it('named statuses and categories combine with OR', () => {
     const both = f({ statuses: ['IN REVIEW'], statusCategories: ['new'], projects: ['QD'] })
-    expect(toJql(both).jql).toBe('project in ("QD") AND status in ("IN REVIEW") ORDER BY updated DESC')
+    expect(toJql(both).jql).toBe('project in ("QD") AND (status in ("IN REVIEW") OR statusCategory in ("To Do")) ORDER BY updated DESC')
     const cats = f({ statusCategories: ['new', 'indeterminate'], projects: ['QD'] })
     expect(toJql(cats).jql).toBe('project in ("QD") AND statusCategory in ("To Do", "In Progress") ORDER BY updated DESC')
   })
@@ -41,6 +49,34 @@ describe('toJql', () => {
       'project in ("QD") AND labels in ("SRE", "sre") AND labels = "AWS" ORDER BY updated DESC',
     )
     expect(toJql(f({ projects: ['QD'], labels: ['New'] }), variants).jql).toBe('project in ("QD") AND labels in ("New") ORDER BY updated DESC')
+  })
+
+  it('negated selections use not in and keep empties for labels and epics', () => {
+    expect(toJql(f({ projects: ['QD'], statuses: ['Done', 'REJECTED'], negate: ['status'] })).jql).toBe(
+      'project in ("QD") AND status not in ("Done", "REJECTED") ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], statusCategories: ['done'], negate: ['status'] })).jql).toBe(
+      'project in ("QD") AND statusCategory not in ("Done") ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], statuses: ['REJECTED'], statusCategories: ['done'], negate: ['status'] })).jql).toBe(
+      'project in ("QD") AND status not in ("REJECTED") AND statusCategory not in ("Done") ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], issueTypes: ['Epic'], negate: ['issueTypes'] })).jql).toBe('project in ("QD") AND issuetype not in ("Epic") ORDER BY updated DESC')
+    expect(toJql(f({ projects: ['QD'], labels: ['SRE'], negate: ['labels'] })).jql).toBe(
+      'project in ("QD") AND (labels not in ("SRE") OR labels is EMPTY) ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], epics: ['E-1'], negate: ['epics'] })).jql).toBe(
+      'project in ("QD") AND (parent not in ("E-1") OR parent is EMPTY) ORDER BY updated DESC',
+    )
+    expect(toJql(f({ projects: ['QD'], epics: ['none'], negate: ['epics'] })).jql).toBe('project in ("QD") AND parent is not EMPTY ORDER BY updated DESC')
+    expect(toJql(f({ projects: ['QD'], epics: ['E-1', 'none'], negate: ['epics'] })).jql).toBe('project in ("QD") AND parent not in ("E-1") ORDER BY updated DESC')
+  })
+
+  it('a negated status alone does not bound the query', () => {
+    expect(toJql(f({ statuses: ['Done'], negate: ['status'] }))).toEqual({
+      jql: 'status not in ("Done") AND updated >= -30d ORDER BY updated DESC',
+      bounded: false,
+    })
   })
 
   it('sprint variants', () => {

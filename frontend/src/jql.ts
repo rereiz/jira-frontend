@@ -19,7 +19,11 @@ export type FilterState = {
   unresolvedOnly: boolean
   orderBy: { field: OrderField; dir: 'ASC' | 'DESC' }
   raw: string | null
+  /** Filters whose selection is inverted ("is not"). */
+  negate: NegatableFilter[]
 }
+
+export type NegatableFilter = 'status' | 'issueTypes' | 'labels' | 'epics'
 
 export const defaultFilter: FilterState = {
   involvement: 'mine',
@@ -37,6 +41,7 @@ export const defaultFilter: FilterState = {
   unresolvedOnly: true,
   orderBy: { field: 'updated', dir: 'DESC' },
   raw: null,
+  negate: [],
 }
 
 export const CATEGORY_NAMES: Record<StatusCategory, string> = {
@@ -61,9 +66,19 @@ export function labelVariants(labels: string[]): Record<string, string[]> {
   return out
 }
 
+/** Issue keys when the text is nothing but keys ("QD-1", "qd-1 QD-2, qd-3"); null otherwise. */
+export function issueKeys(text: string): string[] | null {
+  const parts = text.trim().split(/[\s,]+/).filter(Boolean)
+  if (!parts.length || !parts.every((p) => /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(p))) return null
+  return [...new Set(parts.map((p) => p.toUpperCase()))]
+}
+
 /** `variants` (from labelVariants) lets a selected label match every spelling Jira has of it. */
 export function toJql(s: FilterState, variants: Record<string, string[]> = {}): { jql: string; bounded: boolean } {
   if (s.raw !== null) return { jql: s.raw, bounded: true }
+  // Typing an issue key means "show me that issue": `text ~` never matches keys, and other filters would only hide it.
+  const keys = issueKeys(s.text)
+  if (keys) return { jql: `key in (${keys.join(', ')}) ORDER BY ${s.orderBy.field} ${s.orderBy.dir}`, bounded: true }
   const spellings = (l: string) => { const v = variants[l.toLowerCase()] ?? []; return v.includes(l) ? v : [l, ...v] }
 
   const restrictive: string[] = []
@@ -73,24 +88,43 @@ export function toJql(s: FilterState, variants: Record<string, string[]> = {}): 
   if (s.assignee === 'me') restrictive.push('assignee = currentUser()')
   else if (s.assignee === 'unassigned') restrictive.push('assignee is EMPTY')
   else if (typeof s.assignee === 'object') restrictive.push(`assignee = ${quote(s.assignee.accountId)}`)
+  const not = (f: NegatableFilter) => (s.negate ?? []).includes(f)
+  const op = (f: NegatableFilter) => (not(f) ? 'not in' : 'in')
   if (s.projects.length) restrictive.push(`project in ${list(s.projects)}`)
-  if (s.statuses.length) restrictive.push(`status in ${list(s.statuses)}`)
-  else if (s.statusCategories.length)
-    restrictive.push(`statusCategory in ${list(s.statusCategories.map((c) => CATEGORY_NAMES[c]))}`)
-  if (s.issueTypes.length) other.push(`issuetype in ${list(s.issueTypes)}`)
+  // Named statuses and categories combine: "is" = either matches, "is not" = neither matches.
+  // Negated clauses do not bound a query, so they go to `other`.
+  const statusParts = [
+    ...(s.statuses.length ? [`status ${op('status')} ${list(s.statuses)}`] : []),
+    ...(s.statusCategories.length ? [`statusCategory ${op('status')} ${list(s.statusCategories.map((c) => CATEGORY_NAMES[c]))}`] : []),
+  ]
+  if (statusParts.length === 1) (not('status') ? other : restrictive).push(statusParts[0])
+  else if (statusParts.length === 2) (not('status') ? other : restrictive).push(not('status') ? statusParts.join(' AND ') : `(${statusParts.join(' OR ')})`)
+  if (s.issueTypes.length) other.push(`issuetype ${op('issueTypes')} ${list(s.issueTypes)}`)
   if (s.epics.length) {
     const keys = s.epics.filter((k) => k !== 'none')
-    const parts = [...(keys.length ? [`parent in ${list(keys)}`] : []), ...(s.epics.includes('none') ? ['parent is EMPTY'] : [])]
-    restrictive.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0])
+    const none = s.epics.includes('none')
+    if (not('epics')) {
+      // "not these epics" must keep issues without any parent; "not none" means "has a parent".
+      const parts = [...(keys.length ? [`parent not in ${list(keys)}`, ...(none ? [] : ['parent is EMPTY'])] : []), ...(none && !keys.length ? ['parent is not EMPTY'] : [])]
+      other.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0])
+    } else {
+      const parts = [...(keys.length ? [`parent in ${list(keys)}`] : []), ...(none ? ['parent is EMPTY'] : [])]
+      restrictive.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0])
+    }
   }
   if (s.sprint === 'active') restrictive.push('sprint in openSprints()')
   else if (s.sprint === 'future') restrictive.push('sprint in futureSprints()')
   else if (s.sprint === 'none') other.push('sprint is EMPTY')
   else if (typeof s.sprint === 'object') restrictive.push(`sprint = ${s.sprint.id}`)
   if (s.labels.length) {
-    const one = (l: string) => { const v = spellings(l); return v.length === 1 ? `labels = ${quote(v[0])}` : `labels in ${list(v)}` }
-    if (s.labelsMode === 'all') other.push(...s.labels.map(one))
-    else other.push(`labels in ${list(s.labels.flatMap(spellings))}`)
+    if (not('labels')) {
+      // Exclude issues carrying any of these labels; unlabelled issues stay.
+      other.push(`(labels not in ${list(s.labels.flatMap(spellings))} OR labels is EMPTY)`)
+    } else {
+      const one = (l: string) => { const v = spellings(l); return v.length === 1 ? `labels = ${quote(v[0])}` : `labels in ${list(v)}` }
+      if (s.labelsMode === 'all') other.push(...s.labels.map(one))
+      else other.push(`labels in ${list(s.labels.flatMap(spellings))}`)
+    }
   }
   if (s.text.trim()) restrictive.push(`text ~ ${quote(s.text.trim())}`)
   if (s.updatedWithinDays) restrictive.push(`updated >= -${s.updatedWithinDays}d`)

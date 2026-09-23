@@ -7,9 +7,12 @@ type Props = {
   options: Option[]
   selected: string[]
   onChange: (selected: string[]) => void
+  /** When given, the popup offers an "is / is not" switch and the button shows "not" while inverted. */
+  negated?: boolean
+  onNegate?: (negated: boolean) => void
 }
 
-export default function MultiSelect({ label, options, selected, onChange }: Props) {
+export default function MultiSelect({ label, options, selected, onChange, negated = false, onNegate }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const root = useRef<HTMLDivElement>(null)
@@ -30,12 +33,18 @@ export default function MultiSelect({ label, options, selected, onChange }: Prop
 
   return (
     <div className="ms" ref={root}>
-      <button type="button" className={selected.length ? 'ms-btn active' : 'ms-btn'} onClick={() => setOpen(!open)}>
-        <span className="ms-label">{label}</span> {summary}
+      <button type="button" className={selected.length ? (negated ? 'ms-btn active not' : 'ms-btn active') : 'ms-btn'} onClick={() => setOpen(!open)}>
+        <span className="ms-label">{label}{negated && selected.length > 0 && <b> not</b>}</span> {summary}
       </button>
       {open && (
         <div className="ms-pop">
           <input autoFocus placeholder="Filter…" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} />
+          {onNegate && (
+            <div className="ms-mode">
+              <button type="button" className={negated ? '' : 'on'} onClick={() => onNegate(false)}>is</button>
+              <button type="button" className={negated ? 'on' : ''} onClick={() => onNegate(true)}>is not</button>
+            </div>
+          )}
           <div className="ms-list">
             {visible.map((o, i) => (
               <label key={o.value} className={o.group && visible[i - 1]?.group !== o.group ? 'ms-item group-start' : 'ms-item'}>
