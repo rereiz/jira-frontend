@@ -20,7 +20,6 @@ type Props = {
   textRef: RefObject<HTMLInputElement | null>
 }
 
-const PINNED = ['QD', 'PDI']
 const ORDER_FIELDS: OrderField[] = ['updated', 'created', 'priority', 'Rank', 'status', 'key']
 
 /** Sort field + direction toggle; lives in the list toolbar next to grouping. */
@@ -85,8 +84,10 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
   const people = splitActive(assignable.data ?? [], active.data ?? [])
   const allPeople = [...people.active, ...people.others]
 
+  // Projects that appear in the current results come first; they are the ones you actually work in.
+  const inResultProjects = new Set(issues.map((i) => i.fields.project.key))
   const projectOptions: Option[] = [...meta.projects]
-    .sort((a, b) => (PINNED.indexOf(b.key) + 1 || -99) - (PINNED.indexOf(a.key) + 1 || -99) || a.key.localeCompare(b.key))
+    .sort((a, b) => Number(inResultProjects.has(b.key)) - Number(inResultProjects.has(a.key)) || a.key.localeCompare(b.key))
     .map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))
 
   // Statuses and issue types scoped to the selected projects' workflows; all of Jira's when no project is selected.

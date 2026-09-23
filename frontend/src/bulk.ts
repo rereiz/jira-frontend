@@ -5,7 +5,7 @@ export const labelEdit = (op: 'add' | 'remove', label: string) => ({ update: { l
 export const setParentEdit = (parentKey: string) => ({ fields: { parent: { key: parentKey } } })
 export const clearParentEdit = () => ({ update: { parent: [{ set: { none: true } }] } })
 
-/** "QD-123 — Some summary" or "qd-123" → "QD-123"; null when no key is present. */
+/** "ABC-123 — Some summary" or "abc-123" → "ABC-123"; null when no key is present. */
 export function parseIssueKey(input: string): string | null {
   const m = input.trim().match(/^([A-Za-z][A-Za-z0-9_]+-\d+)\b/)
   return m ? m[1].toUpperCase() : null

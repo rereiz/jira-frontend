@@ -33,7 +33,7 @@ describe('toInput / toPayload', () => {
     expect(toPayload('sprint', 'customfield_10020', '')).toEqual({ fields: { customfield_10020: null } })
   })
   it('parent sets by key or clears via update', () => {
-    expect(toPayload('parent', 'parent', 'QD-1')).toEqual({ fields: { parent: { key: 'QD-1' } } })
+    expect(toPayload('parent', 'parent', 'ABC-1')).toEqual({ fields: { parent: { key: 'ABC-1' } } })
     expect(toPayload('parent', 'parent', '')).toEqual({ update: { parent: [{ set: { none: true } }] } })
   })
   it('richtext guards unsupported ADF and rebuilds ADF on save', () => {

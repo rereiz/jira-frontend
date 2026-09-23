@@ -63,3 +63,8 @@ cd frontend && npm test
   Jira through the proxy with TanStack Query.
 - Writes go straight to Jira's REST API: transitions, assignee, labels, comments, field edits,
   issue creation, and Agile rank / board endpoints. Nothing is stored server-side.
+
+## License
+
+MIT, see `LICENSE`. This is an independent project and is not affiliated with or endorsed by
+Atlassian. Jira and Atlassian are trademarks of Atlassian Pty Ltd.

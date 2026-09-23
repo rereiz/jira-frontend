@@ -66,7 +66,7 @@ export function labelVariants(labels: string[]): Record<string, string[]> {
   return out
 }
 
-/** Issue keys when the text is nothing but keys ("QD-1", "qd-1 QD-2, qd-3"); null otherwise. */
+/** Issue keys when the text is nothing but keys ("ABC-1", "abc-1 ABC-2, abc-3"); null otherwise. */
 export function issueKeys(text: string): string[] | null {
   const parts = text.trim().split(/[\s,]+/).filter(Boolean)
   if (!parts.length || !parts.every((p) => /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(p))) return null

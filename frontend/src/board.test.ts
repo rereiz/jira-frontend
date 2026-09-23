@@ -32,20 +32,20 @@ describe('pickTransition', () => {
 })
 
 describe('matchesQuick', () => {
-  const i = issue('QD-1', '1', { summary: 'Fix login', labels: ['SRE'], assignee: { accountId: 'me', displayName: 'Me' } })
+  const i = issue('ABC-1', '1', { summary: 'Fix login', labels: ['SRE'], assignee: { accountId: 'me', displayName: 'Me' } })
   const q = (over: Partial<Parameters<typeof matchesQuick>[1]>) => ({ text: '', assignee: 'any', epics: [], labels: [], ...over })
   it('filters by text across key, summary, labels and by assignee', () => {
     expect(matchesQuick(i, q({ text: 'login' }))).toBe(true)
     expect(matchesQuick(i, q({ text: 'sre' }))).toBe(true)
-    expect(matchesQuick(i, q({ text: 'qd-1' }))).toBe(true)
+    expect(matchesQuick(i, q({ text: 'abc-1' }))).toBe(true)
     expect(matchesQuick(i, q({ text: 'nope' }))).toBe(false)
     expect(matchesQuick(i, q({ assignee: 'other' }))).toBe(false)
     expect(matchesQuick(i, q({ assignee: 'me' }))).toBe(true)
     expect(matchesQuick(i, q({ assignee: 'unassigned' }))).toBe(false)
-    expect(matchesQuick(issue('QD-2', '1'), q({ assignee: 'unassigned' }))).toBe(true)
+    expect(matchesQuick(issue('ABC-2', '1'), q({ assignee: 'unassigned' }))).toBe(true)
   })
   it('filters by epic (parent key or none) and labels (any of)', () => {
-    const withEpic = issue('QD-3', '1', { parent: { key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a'] })
+    const withEpic = issue('ABC-3', '1', { parent: { key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a'] })
     expect(matchesQuick(withEpic, q({ epics: ['E-1'] }))).toBe(true)
     expect(matchesQuick(withEpic, q({ epics: ['E-2'] }))).toBe(false)
     expect(matchesQuick(withEpic, q({ epics: ['none'] }))).toBe(false)
