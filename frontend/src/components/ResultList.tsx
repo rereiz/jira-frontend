@@ -60,12 +60,20 @@ export function SubtaskBadge({ issue }: { issue: Issue }) {
   )
 }
 
+/** Stable hue (one of 12) for a label name, case-insensitive so "SRE" and "sre" match. Read by `.label` via `--h`. */
+export function labelHue(name: string): number {
+  let h = 0
+  for (const c of name.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return (h % 12) * 30
+}
+export const labelStyle = (name: string) => ({ '--h': labelHue(name) } as React.CSSProperties)
+
 /** Up to `max` label chips on one line; the rest fold into a "+N" chip whose tooltip lists them. */
 export function Labels({ labels, max = 3 }: { labels: string[]; max?: number }) {
   const shown = labels.slice(0, max), rest = labels.slice(max)
   return (
     <>
-      {shown.map((l) => <span key={l} className="label">{l}</span>)}
+      {shown.map((l) => <span key={l} className="label" style={labelStyle(l)}>{l}</span>)}
       {rest.length > 0 && <span className="label more-labels" title={rest.join(', ')}>+{rest.length}</span>}
     </>
   )

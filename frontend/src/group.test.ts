@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue } from './api'
-import { dropPlan, groupIssues } from './components/ResultList'
+import { dropPlan, groupIssues, labelHue } from './components/ResultList'
 
 const issue = (key: string, parent?: { key: string; summary: string }) =>
   ({ id: key, key, fields: { summary: key, parent: parent && { key: parent.key, fields: { summary: parent.summary } } } }) as unknown as Issue
@@ -33,4 +33,11 @@ describe('dropPlan', () => {
     expect(dropPlan(keys, -1, 1)).toBeNull()
     expect(dropPlan(keys, 1, 4)).toBeNull()
   })
+})
+
+it('labelHue is stable and case-insensitive', () => {
+  expect(labelHue('SRE')).toBe(labelHue('sre'))
+  expect(labelHue('sre')).toBe(labelHue('sre'))
+  expect(labelHue('backend')).toBeGreaterThanOrEqual(0)
+  expect(labelHue('backend')).toBeLessThan(360)
 })

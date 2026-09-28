@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchTransitions, setAssignee, splitActive, type Issue, type Meta } from '../api'
 import { textToAdf } from '../adf'
+import { labelStyle } from './ResultList'
 
 type Props = { issue: Issue; meta: Meta }
 
@@ -75,7 +76,7 @@ export function LabelEditor({ issue, meta }: Props) {
   return (
     <span className="action labels">
       {issue.fields.labels.map((l) => (
-        <span key={l} className="label">
+        <span key={l} className="label" style={labelStyle(l)}>
           {l} <button type="button" className="x" title="Remove label" disabled={edit.isPending} onClick={() => edit.mutate({ op: 'remove', label: l })}>×</button>
         </span>
       ))}

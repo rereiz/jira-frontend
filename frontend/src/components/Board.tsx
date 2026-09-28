@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
 import { matchesQuick, pickTransition, placeIssues } from '../board'
 import MultiSelect from './MultiSelect'
-import { initials, SubtaskBadge } from './ResultList'
+import { initials, labelStyle, SubtaskBadge } from './ResultList'
 
 type Props = {
   meta: Meta
@@ -171,7 +171,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
                       {(f.parent || f.labels.length > 0) && (
                         <div className="cardmeta">
                           {f.parent && <span className="epic" title={f.parent.key}>{f.parent.fields.summary}</span>}
-                          {f.labels.map((l) => <span key={l} className="label">{l}</span>)}
+                          {f.labels.map((l) => <span key={l} className="label" style={labelStyle(l)}>{l}</span>)}
                         </div>
                       )}
                       {c.statusNames.length > 1 && f.status.name.toLowerCase() !== c.name.toLowerCase() && <div className="muted small">{f.status.name}</div>}

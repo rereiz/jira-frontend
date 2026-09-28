@@ -155,7 +155,7 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .status.indeterminate { background: var(--indeterminate); color: var(--indeterminate-fg); }
 .status.done { background: var(--done); color: var(--done-fg); }
 .avatar { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; }
-.label { display: inline-block; background: var(--soft); border-radius: 4px; padding: 1px 6px; margin: 1px 3px 1px 0; font-size: 11px; color: var(--fg); }
+.label { --h: 210; display: inline-block; background: hsl(var(--h) 70% 91%); border-radius: 4px; padding: 1px 6px; margin: 1px 3px 1px 0; font-size: 11px; color: hsl(var(--h) 55% 28%); }
 .label.more-labels { background: none; color: var(--muted); border: 1px dashed var(--line-strong); }
 .subs { display: inline-block; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; vertical-align: middle; }
 .subs.done { color: var(--done-fg); border-color: var(--done-fg); }
@@ -247,6 +247,7 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .tile strong.down { color: var(--danger); }
 .chartbox { --s1: #2a78d6; --s2: #eb6834; --guide: var(--muted); background: var(--bg); }
 @media (prefers-color-scheme: dark) { .chartbox { --s1: #3987e5; --s2: #d95926; } }
+@media (prefers-color-scheme: dark) { .label { background: hsl(var(--h) 35% 22%); color: hsl(var(--h) 65% 78%); } }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .axis { stroke: var(--muted); stroke-width: 1; }
