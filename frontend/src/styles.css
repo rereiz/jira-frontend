@@ -138,10 +138,11 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .results .key img { margin-right: 6px; }
 .results .key a { font-weight: 600; color: var(--fg); }
 .results .key a:hover { color: var(--accent); }
-.results .copy { height: 24px; margin-left: 8px; padding: 0 8px; font-size: 13px; color: var(--muted); background: none; border-color: var(--line); }
-.results tr:hover .copy { color: var(--accent); border-color: var(--accent); }
-.results .copy:hover { background: var(--sel); }
-.results .copy.done, .results tr:hover .copy.done { color: var(--done-fg); border-color: var(--done-fg); }
+.results .copy, .cardtop .copy { height: 24px; margin-left: 8px; padding: 0 8px; font-size: 13px; color: var(--muted); background: none; border-color: var(--line); }
+.results tr:hover .copy, .cards article:hover .copy { color: var(--accent); border-color: var(--accent); }
+.results .copy:hover, .cardtop .copy:hover { background: var(--sel); }
+.results .copy.done, .results tr:hover .copy.done, .cardtop .copy.done, .cards article:hover .copy.done { color: var(--done-fg); border-color: var(--done-fg); }
+.cardtop .copy { height: 20px; margin-left: 0; padding: 0 6px; font-size: 12px; }
 .results .summary { width: 100%; }
 .results .summary .parent { color: var(--muted); }
 .results .labels, .results .sprint, .results .pri, .results .updated { white-space: nowrap; }
@@ -182,6 +183,22 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .commentbox { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
 .commentbox textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; }
 .commentbox div { display: flex; gap: 8px; align-items: center; }
+.timebar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; margin: -2px 0 10px; }
+.timebar span { display: block; height: 100%; background: var(--accent); }
+.timebar.over span { background: var(--warn); }
+.logtime { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.logtime input { background: var(--bg); border: 1px solid var(--line); padding: 0 8px; }
+.logtime .spent { width: 90px; }
+.logtime .spent[aria-invalid="true"] { border-color: var(--danger); }
+.logtime .note { flex: 1; min-width: 160px; }
+.worklogs { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.worklogs li { display: flex; gap: 8px; align-items: center; }
+.worklogs .when { color: var(--muted); width: 84px; flex: none; font-variant-numeric: tabular-nums; }
+.worklogs .dur { width: 56px; flex: none; font-variant-numeric: tabular-nums; }
+.worklogs .note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.worklogs li.mine .note { color: var(--fg); }
+.worklogs li .link { flex: none; font-size: 12px; }
+.worklogs .logtime.editing { width: 100%; margin: 2px 0 6px; }
 .comment { margin-bottom: 16px; }
 .comment header { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; font-weight: 600; }
 .comment header .muted { font-weight: 400; }

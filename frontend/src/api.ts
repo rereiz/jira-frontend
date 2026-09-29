@@ -138,6 +138,17 @@ export const editLabels = (key: string, op: 'add' | 'remove', label: string) =>
 export const addComment = (key: string, body: unknown) =>
   jira<Comment>(`rest/api/3/issue/${key}/comment`, { method: 'POST', body: JSON.stringify({ body }) })
 
+export type TimeTracking = { originalEstimate?: string; remainingEstimate?: string; timeSpent?: string; originalEstimateSeconds?: number; remainingEstimateSeconds?: number; timeSpentSeconds?: number }
+export type Worklog = { id: string; author: User; started: string; timeSpentSeconds: number; comment?: unknown }
+export const fetchWorklogs = (key: string) => jira<{ worklogs: Worklog[] }>(`rest/api/3/issue/${key}/worklog?maxResults=5000`)
+/** Logs time the way Tempo does: a Jira worklog, with the remaining estimate reduced automatically. */
+export const addWorklog = (key: string, w: { timeSpentSeconds: number; started: string; comment?: unknown }) =>
+  jira<Worklog>(`rest/api/3/issue/${key}/worklog?adjustEstimate=auto`, { method: 'POST', body: JSON.stringify(w) })
+
+/** Edits a worklog in place; Jira moves the remaining estimate by the difference. */
+export const updateWorklog = (key: string, id: string, w: { timeSpentSeconds: number; started: string; comment?: unknown }) =>
+  jira<Worklog>(`rest/api/3/issue/${key}/worklog/${id}?adjustEstimate=auto`, { method: 'PUT', body: JSON.stringify(w) })
+
 /** Open epics in the given projects, by rank, for the bulk parent picker. */
 export const fetchEpics = (projects: string[]) =>
   projects.length

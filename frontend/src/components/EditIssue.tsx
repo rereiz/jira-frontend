@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { assignableForIssue, fetchEditMeta, fetchEpics, isActiveHuman, updateIssue, type Issue, type Meta, type Sprint } from '../api'
 import { EDIT_EXCLUDED, editorKind, mergePayloads, toInput, toPayload, type FieldMeta } from '../fields'
 import FieldEditor from './FieldEditor'
+import { refreshAfterEdit } from '../refresh'
 
 type Props = { issue: Issue; meta: Meta; sprints: Sprint[]; site: string; onClose: () => void }
 
@@ -22,7 +23,7 @@ export default function EditIssue({ issue, meta, sprints, site, onClose }: Props
     },
     onSuccess: async () => {
       setEdits({})
-      await Promise.all([qc.invalidateQueries({ queryKey: ['issue', issue.key] }), qc.invalidateQueries({ queryKey: ['search'] })])
+      await refreshAfterEdit(qc, issue.key)
       onClose()
     },
   })

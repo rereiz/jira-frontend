@@ -5,6 +5,7 @@ import { copyText } from '../prompt'
 import EditIssue from './EditIssue'
 import { AssigneeSelect, CommentBox, LabelEditor, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
+import TimeTracking from './TimeTracking'
 
 type Props = {
   issueKey: string
@@ -56,6 +57,7 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
         <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
         <dt>Updated</dt><dd title={new Date(f.updated).toLocaleString()}>{ago(f.updated)} ago</dd>
       </dl>
+      <TimeTracking issue={issue.data} myId={meta.myself.accountId} />
       {editing ? (
         <EditIssue issue={issue.data} meta={meta} sprints={allSprints} site={site} onClose={() => setEditing(false)} />
       ) : (

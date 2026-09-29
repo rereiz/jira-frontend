@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { fetchEpics, type Issue, type Meta } from '../api'
 import { bulkEdit, clearParentEdit, labelEdit, parseIssueKey, setParentEdit, type BulkResult } from '../bulk'
+import { refreshAfterEdit } from '../refresh'
 
 type Props = { issues: Issue[]; meta: Meta; onClear: () => void }
 
@@ -24,7 +25,7 @@ export default function BulkBar({ issues, meta, onClear }: Props) {
     const r = await bulkEdit(keys, body)
     setResult(r)
     setBusy(null)
-    await Promise.all([qc.invalidateQueries({ queryKey: ['search'] }), ...r.ok.map((k) => qc.invalidateQueries({ queryKey: ['issue', k] }))])
+    await refreshAfterEdit(qc, r.ok)
   }
   const normalise = (l: string) => l.trim().replace(/\s+/g, '-')
   const parentKey = parseIssueKey(parent)

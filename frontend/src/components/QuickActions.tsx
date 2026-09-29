@@ -2,21 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchTransitions, setAssignee, splitActive, type Issue, type Meta } from '../api'
 import { textToAdf } from '../adf'
+import { refreshAfterEdit } from '../refresh'
 import { labelStyle } from './ResultList'
 
 type Props = { issue: Issue; meta: Meta }
 
-/** Wraps a mutation so every successful edit refetches the issue, its comments and the result list. */
+/** Wraps a mutation so every successful edit refetches the issue, its comments, the list and the board. */
 function useEdit<T>(key: string, fn: (arg: T) => Promise<unknown>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ['issue', key] }),
-        qc.invalidateQueries({ queryKey: ['comments', key] }),
-        qc.invalidateQueries({ queryKey: ['search'] }),
-      ]),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['comments', key] }); return refreshAfterEdit(qc, key) },
   })
 }
 

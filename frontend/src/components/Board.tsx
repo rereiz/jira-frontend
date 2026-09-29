@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { copyText } from '../prompt'
 import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
 import { matchesQuick, pickTransition, placeIssues } from '../board'
+import { refreshAfterEdit } from '../refresh'
 import MultiSelect from './MultiSelect'
 import { initials, labelStyle, SubtaskBadge } from './ResultList'
 
@@ -37,6 +39,12 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   const [drag, setDrag] = useState<{ key: string; column: number } | null>(null)
   const [over, setOver] = useState<{ column: number; key?: string } | null>(null)
   const [moved, setMoved] = useState<Record<string, number>>({}) // optimistic: key -> column index until refetch
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const copyPrompt = async (key: string, summary: string) => {
+    await copyText(promptFor(key, summary))
+    setCopiedKey(key)
+    setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 1200)
+  }
 
   useEffect(() => { if (!issues.isFetching) setMoved({}) }, [issues.isFetching, issues.data])
 
@@ -50,7 +58,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
     },
     onMutate: ({ issue, column }) => setMoved((m) => ({ ...m, [issue.key]: column })),
     onError: (_e, { issue }) => setMoved((m) => { const { [issue.key]: _, ...rest } = m; return rest }),
-    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: ['boardIssues'] }), qc.invalidateQueries({ queryKey: ['search'] })]),
+    onSettled: (_d, _e, { issue }) => refreshAfterEdit(qc, issue.key),
   })
   const rank = useMutation({
     mutationFn: ({ key, plan }: { key: string; plan: RankPlan }) => rankIssues([key], plan),
@@ -163,6 +171,15 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
                       <div className="cardtop">
                         {f.issuetype.iconUrl && <img src={f.issuetype.iconUrl} alt={f.issuetype.name} title={f.issuetype.name} />}
                         <span className="key">{i.key}</span>
+                        <button
+                          type="button"
+                          className={copiedKey === i.key ? 'copy done' : 'copy'}
+                          title="Copy Claude Code prompt for this ticket"
+                          draggable={false}
+                          onClick={(e) => { e.stopPropagation(); copyPrompt(i.key, f.summary) }}
+                        >
+                          {copiedKey === i.key ? '✓ copied' : '⧉ prompt'}
+                        </button>
                         <SubtaskBadge issue={i} />
                         {f.priority?.iconUrl && <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} />}
                         {f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="avatar empty" title="Unassigned">–</span>}
