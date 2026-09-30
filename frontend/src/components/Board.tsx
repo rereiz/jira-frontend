@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { copyText } from '../prompt'
 import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
 import { matchesQuick, pickTransition, placeIssues } from '../board'
+import { cardColor, type CardColor } from '../cardcolor'
 import { refreshAfterEdit } from '../refresh'
 import MultiSelect from './MultiSelect'
 import { initials, labelStyle, SubtaskBadge } from './ResultList'
@@ -20,9 +21,11 @@ type Props = {
   promptFor: (key: string, summary: string) => string
   quick: BoardQuick
   onQuickChange: (q: BoardQuick) => void
+  /** Labels that tint the whole card, first match wins. */
+  cardColors: CardColor[]
 }
 
-export default function Board({ meta, sprintField, boardId, onBoardChange, selectedKey, onSelect, promptFor, quick, onQuickChange }: Props) {
+export default function Board({ meta, sprintField, boardId, onBoardChange, selectedKey, onSelect, promptFor, quick, onQuickChange, cardColors }: Props) {
   const qc = useQueryClient()
   const boards = useQuery({ queryKey: ['boards'], queryFn: fetchBoards, staleTime: 30 * 60_000 })
   const config = useQuery({ queryKey: ['boardConfig', boardId], queryFn: () => fetchBoardConfig(boardId!), enabled: !!boardId, staleTime: 30 * 60_000 })
@@ -165,10 +168,12 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
               <div className="cards">
                 {visible(c.issues).map((i) => {
                   const f = i.fields
+                  const tint = cardColor(f.labels, cardColors)
                   return (
                     <article
                       key={i.key}
-                      className={[i.key === selectedKey && 'selected', over?.key === i.key && drag?.column === ci && drag.key !== i.key && 'drop-target', moved[i.key] !== undefined && 'pending'].filter(Boolean).join(' ')}
+                      style={tint ? ({ '--c': tint } as React.CSSProperties) : undefined}
+                      className={[tint && 'tinted', i.key === selectedKey && 'selected', over?.key === i.key && drag?.column === ci && drag.key !== i.key && 'drop-target', moved[i.key] !== undefined && 'pending'].filter(Boolean).join(' ')}
                       draggable
                       onDragStart={(e) => { e.dataTransfer.setData('text/plain', promptFor(i.key, f.summary)); e.dataTransfer.effectAllowed = 'copyMove'; setDrag({ key: i.key, column: ci }) }}
                       onDragEnd={() => { setDrag(null); setOver(null) }}

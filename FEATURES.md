@@ -42,7 +42,10 @@ clear the parent epic, for all selected issues at once, with per-issue results.
   the sprint goal, kanban boards show open work plus recently resolved.
 - **Drag a card to another column** to transition it (into that column's first status); drag onto
   a card in the same column to re-rank.
-- Client-side filters: text, assignee (defaults to you), epic, labels.
+- Client-side filters: text, assignee (defaults to you), epic and labels, both with "is not".
+  Assignee and labels are kept when you switch views.
+- **Card colors**: under `?` → "Board card colors…", pick a color per label; cards carrying one
+  get a tinted background and a colored edge. A card with several uses the top row (reorder with ↑).
 
 ## Reports
 - **Burndown** for the board's active sprint: remaining work per day against an ideal line, with

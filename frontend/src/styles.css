@@ -67,6 +67,13 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .help-pop table { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
 .help-pop td { padding: 3px 0; }
 .help-pop td:first-child { width: 64px; }
+.help-pop .link { display: block; margin-top: 4px; }
+.colors-pop { width: 380px; }
+.color-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.color-row input[type="color"] { width: 32px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; flex: none; }
+.color-row input:not([type="color"]) { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); padding: 0 8px; }
+.color-actions { display: flex; gap: 6px; margin-top: 8px; }
+.color-row .prio { width: 14px; flex: none; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Filter bar */
 .filterbar { grid-column: 1 / -1; padding: 8px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
@@ -242,6 +249,7 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .cards article.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cards article.drop-target { box-shadow: 0 -3px 0 0 var(--accent); }
 .cards article.pending { opacity: .5; }
+.cards article.tinted { background: color-mix(in srgb, var(--c) 10%, var(--bg)); border-left: 4px solid var(--c); }
 .cardtop { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .cardtop img { width: 16px; height: 16px; }
 .cardtop .key { color: var(--muted); font-size: 12px; flex: 1; }
@@ -265,6 +273,7 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .chartbox { --s1: #2a78d6; --s2: #eb6834; --guide: var(--muted); background: var(--bg); }
 @media (prefers-color-scheme: dark) { .chartbox { --s1: #3987e5; --s2: #d95926; } }
 @media (prefers-color-scheme: dark) { .label { background: hsl(var(--h) 35% 22%); color: hsl(var(--h) 65% 78%); } }
+@media (prefers-color-scheme: dark) { .cards article.tinted { background: color-mix(in srgb, var(--c) 18%, var(--bg)); } }
 .chart { width: 100%; height: auto; display: block; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .axis { stroke: var(--muted); stroke-width: 1; }

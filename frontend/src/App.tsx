@@ -10,6 +10,8 @@ import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
 import { countJql, defaultFilter, labelVariants, toJql, type FilterState } from './jql'
 import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
+import { loadCardColors, saveCardColors, type CardColor } from './cardcolor'
+import CardColors from './components/CardColors'
 import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
 
 const SHORTCUTS: [string, string][] = [
@@ -30,6 +32,9 @@ export default function App() {
   const [groupBy, setGroupBy] = useState<GroupBy>('none')
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [template, setTemplate] = useState(loadTemplate)
+  const [cardColors, setCardColors] = useState(loadCardColors)
+  const [colorsOpen, setColorsOpen] = useState(false)
+  const changeCardColors = (rules: CardColor[]) => { setCardColors(rules); saveCardColors(rules) }
   const [creating, setCreating] = useState(false)
   const [help, setHelp] = useState(false)
   // Board quick filters live here so they survive switching to List or Reports and back.
@@ -105,6 +110,7 @@ export default function App() {
       if (e.key === 'Escape') {
         if (typing) t.blur()
         else if (help) setHelp(false)
+        else if (colorsOpen) setColorsOpen(false)
         else if (creating) setCreating(false)
         else setSelectedKey(null)
         return
@@ -131,7 +137,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ordered, selectedKey, site, issues, template, creating, view, help])
+  }, [ordered, selectedKey, site, issues, template, creating, view, help, colorsOpen])
 
   const updateViews = (next: SavedView[]) => { saveViews(next); setViews(next) }
 
@@ -161,8 +167,10 @@ export default function App() {
               </table>
               <p className="muted small">Drag a row or card into a terminal to paste the Claude Code prompt.</p>
               <button type="button" className="link" onClick={() => { setHelp(false); editTemplate() }}>Edit prompt template…</button>
+              <button type="button" className="link" onClick={() => { setHelp(false); setColorsOpen(true) }}>Board card colors…</button>
             </div>
           )}
+          {colorsOpen && <CardColors rules={cardColors} onChange={changeCardColors} onClose={() => setColorsOpen(false)} labels={meta.data.labels} />}
         </div>
       </header>
       {view === 'reports' ? (
@@ -180,6 +188,7 @@ export default function App() {
             onSelect={setSelectedKey}
             promptFor={promptFor}
             quick={boardQuick}
+            cardColors={cardColors}
             onQuickChange={setBoardQuick}
           />
         </main>
