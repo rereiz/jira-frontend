@@ -37,7 +37,8 @@ description, priority, labels, parent, assignee and sprint. The new issue opens 
 
 ## Bulk change
 Check rows (checkbox, header select-all, or `x`) and a bar appears: add or remove a label, set or
-clear the parent epic, for all selected issues at once, with per-issue results.
+clear the parent epic, for all selected issues at once, with per-issue results. Watchers get no
+update emails unless "Notify watchers" is ticked (skipping emails needs Jira or project admin rights).
 
 ## Board view
 - Mirrors any Jira board's own column configuration; sprint boards get a sprint selector and show

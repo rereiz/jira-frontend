@@ -6,10 +6,13 @@ and forwards requests to Jira (there is no CORS for token auth); the UI is React
 
 ## Features
 
-Search and filter with structured controls or raw JQL, saved views, grouping and drag-to-rank; an
-issue panel with quick edits, metadata-driven field editing and comments; issue creation; bulk
-label and epic changes; a board view mirroring Jira boards where dragging a card transitions it;
-sprint burndown and velocity reports; and one-gesture hand-off of a ticket to Claude Code. See [FEATURES.md](FEATURES.md) for the full list.
+Search and filter with structured controls or raw JQL, including "is not" filters, saved views,
+grouping, children nested under their parents, and drag-to-rank; an issue panel with quick edits,
+metadata-driven field editing, comments, and time logging (Jira worklogs, which Tempo reads);
+issue creation; bulk label and epic changes without spamming watchers; a board view mirroring
+Jira boards where dragging a card transitions it, with cards colored by label; sprint burndown
+and velocity reports; and one-gesture hand-off of a ticket to Claude Code. See
+[FEATURES.md](FEATURES.md) for the full list.
 
 ## Setup
 
@@ -61,8 +64,9 @@ cd frontend && npm test
   projects, statuses, priorities, types, fields, labels and your filters for 10 minutes.
 - `frontend/src/jql.ts` turns the filter state into JQL (unit-tested); everything else talks to
   Jira through the proxy with TanStack Query.
-- Writes go straight to Jira's REST API: transitions, assignee, labels, comments, field edits,
-  issue creation, and Agile rank / board endpoints. Nothing is stored server-side.
+- Writes go straight to Jira's REST API: transitions, assignee, labels, comments, worklogs, field
+  edits, issue creation, and Agile rank / board endpoints. Nothing is stored server-side; personal
+  settings (saved views, prompt template, card colors) live in the browser's localStorage.
 
 ## License
 
