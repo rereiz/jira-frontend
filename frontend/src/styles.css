@@ -131,6 +131,7 @@ main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
 .results { width: 100%; border-collapse: collapse; }
 .results th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .results td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.results .nest { color: var(--muted); }
 .results tr { cursor: pointer; }
 .results tr:hover td { background: var(--surface); }
 .results tr.selected td, .results tr.checked td { background: var(--sel); }

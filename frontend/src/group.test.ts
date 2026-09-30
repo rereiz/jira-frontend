@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue } from './api'
-import { dropPlan, groupIssues, labelHue } from './components/ResultList'
+import { dropPlan, groupIssues, labelHue, nestIssues } from './components/ResultList'
 
 const issue = (key: string, parent?: { key: string; summary: string }) =>
   ({ id: key, key, fields: { summary: key, parent: parent && { key: parent.key, fields: { summary: parent.summary } } } }) as unknown as Issue
@@ -40,4 +40,22 @@ it('labelHue is stable and case-insensitive', () => {
   expect(labelHue('sre')).toBe(labelHue('sre'))
   expect(labelHue('backend')).toBeGreaterThanOrEqual(0)
   expect(labelHue('backend')).toBeLessThan(360)
+})
+
+describe('nestIssues', () => {
+  const keys = (r: ReturnType<typeof nestIssues>) => r.issues.map((i) => `${'  '.repeat(r.depth.get(i.key) ?? 0)}${i.key}`)
+  it('puts each child right after its parent, at any depth, keeping sibling order', () => {
+    const list = [issue('S-2', { key: 'E-1', summary: '' }), issue('T-1', { key: 'S-1', summary: '' }), issue('E-1'), issue('X-1'), issue('S-1', { key: 'E-1', summary: '' })]
+    expect(keys(nestIssues(list))).toEqual(['E-1', '  S-2', '  S-1', '    T-1', 'X-1'])
+  })
+  it('leaves children whose parent is not in the list where they were', () => {
+    const list = [issue('A-1', { key: 'GONE-1', summary: '' }), issue('A-2')]
+    expect(keys(nestIssues(list))).toEqual(['A-1', 'A-2'])
+  })
+  it('nests within each group only', () => {
+    const list = [issue('P-1'), issue('C-1', { key: 'P-1', summary: '' })]
+    const g = groupIssues(list, 'none')
+    expect(g[0].issues.map((i) => i.key)).toEqual(['P-1', 'C-1'])
+    expect(g[0].depth?.get('C-1')).toBe(1)
+  })
 })

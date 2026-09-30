@@ -10,10 +10,35 @@ export function currentSprint(issue: Issue, sprintField?: string): Sprint | unde
   return sprints?.find((s) => s.state === 'active') ?? sprints?.at(-1)
 }
 
-export type Group = { name: string; key?: string; issues: Issue[] }
+/** `depth` is each issue's nesting level within the group: 0 for top rows, 1 under a listed parent, and so on. */
+export type Group = { name: string; key?: string; issues: Issue[]; depth?: Map<string, number> }
+
+/** Reorders so every issue whose parent is also listed sits right after that parent (recursively). Top-level
+ *  rows and siblings keep their original order; issues with an unlisted parent stay where they were. */
+export function nestIssues(issues: Issue[]): { issues: Issue[]; depth: Map<string, number> } {
+  const listed = new Set(issues.map((i) => i.key))
+  const children = new Map<string, Issue[]>()
+  for (const i of issues) {
+    const p = i.fields.parent?.key
+    if (p && listed.has(p) && p !== i.key) children.set(p, [...(children.get(p) ?? []), i])
+  }
+  const out: Issue[] = [], depth = new Map<string, number>()
+  const visit = (i: Issue, d: number) => {
+    if (depth.has(i.key)) return // guards against a parent cycle
+    out.push(i); depth.set(i.key, d)
+    for (const c of children.get(i.key) ?? []) visit(c, d + 1)
+  }
+  for (const i of issues) if (!(i.fields.parent && listed.has(i.fields.parent.key))) visit(i, 0)
+  for (const i of issues) visit(i, 0) // anything left only via a cycle
+  return { issues: out, depth }
+}
 
 /** Groups issues; for epic grouping, `epicOrder` (epic keys by rank) orders the groups, unknown epics after, "No epic" last. */
 export function groupIssues(issues: Issue[], groupBy: GroupBy, sprintField?: string, epicOrder: string[] = []): Group[] {
+  return groupFlat(issues, groupBy, sprintField, epicOrder).map((g) => ({ ...g, ...nestIssues(g.issues) }))
+}
+
+function groupFlat(issues: Issue[], groupBy: GroupBy, sprintField?: string, epicOrder: string[] = []): Group[] {
   if (groupBy === 'none') return [{ name: '', issues }]
   const key = (i: Issue) =>
     groupBy === 'status' ? i.fields.status.statusCategory.name
@@ -160,6 +185,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
           )}
           {!collapsed.has(g.name) && g.issues.map((i) => {
             const f = i.fields
+            const depth = g.depth?.get(i.key) ?? 0
             return (
               <tr
                 key={i.key}
@@ -183,7 +209,10 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                     {copiedKey === i.key ? '✓ copied' : '⧉ prompt'}
                   </button>
                 </td>
-                <td className="summary">{f.summary}{f.parent && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} /></td>
+                <td className="summary" style={depth ? { paddingLeft: `${8 + depth * 20}px` } : undefined}>
+                  {depth > 0 && <span className="nest" title={`Under ${f.parent?.key}`}>↳ </span>}
+                  {f.summary}{f.parent && depth === 0 && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} />
+                </td>
                 <td><span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span></td>
                 <td>{f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="muted">—</span>}</td>
                 <td className="pri">{f.priority?.iconUrl ? <img src={f.priority.iconUrl} alt={f.priority.name} title={f.priority.name} /> : f.priority?.name}</td>

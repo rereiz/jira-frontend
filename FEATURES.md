@@ -13,6 +13,8 @@
 - **Saved views** (localStorage) and **URL-mirrored state**, so any view is bookmarkable.
 - **Grouping** by status category, sprint or epic (epics in rank order); approximate total count;
   load more.
+- **Nesting**: a ticket whose parent is also listed (in the same group) sits indented under it,
+  at any depth, e.g. epic → story → subtask.
 - **Drag to re-rank** when sorted by rank; epic groups can be re-ranked too.
 - **Keyboard**: `j`/`k` move, `Enter` open, `x` select, `c` copy prompt, `o` open in Jira,
   `n` new issue, `/` focus text search, `Esc` close, `?` shows this list in the app.
