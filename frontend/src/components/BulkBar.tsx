@@ -11,6 +11,7 @@ export default function BulkBar({ issues, meta, onClear }: Props) {
   const [addLabel, setAddLabel] = useState('')
   const [removeLabel, setRemoveLabel] = useState('')
   const [parent, setParent] = useState('')
+  const [notify, setNotify] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<BulkResult | null>(null)
 
@@ -22,7 +23,7 @@ export default function BulkBar({ issues, meta, onClear }: Props) {
   const run = async (what: string, body: unknown) => {
     setBusy(what)
     setResult(null)
-    const r = await bulkEdit(keys, body)
+    const r = await bulkEdit(keys, body, notify)
     setResult(r)
     setBusy(null)
     await refreshAfterEdit(qc, r.ok)
@@ -56,6 +57,10 @@ export default function BulkBar({ issues, meta, onClear }: Props) {
         <button type="button" disabled={!!busy || !parentKey} onClick={() => run('parent', setParentEdit(parentKey!)).then(() => setParent(''))}>Set parent</button>
         <button type="button" disabled={!!busy} onClick={() => run('clear-parent', clearParentEdit())}>Clear parent</button>
       </span>
+
+      <label className="check" title="Off: Jira sends no update emails for these edits">
+        <input type="checkbox" checked={notify} disabled={!!busy} onChange={(e) => setNotify(e.target.checked)} /> Notify watchers
+      </label>
 
       {busy && <span className="muted">Updating {keys.length} issues…</span>}
       {result && (
