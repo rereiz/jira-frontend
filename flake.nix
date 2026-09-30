@@ -4,14 +4,19 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
   outputs = { self, nixpkgs }:
-    let pkgs = nixpkgs.legacyPackages.x86_64-linux;
+    let
+      forAllSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
     in {
-      devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = [
-          (pkgs.python3.withPackages (ps: [ ps.fastapi ps.uvicorn ps.httpx ps.pytest ps.respx ps.python-dotenv ]))
-          pkgs.nodejs
-          pkgs.jq
-        ];
-      };
+      devShells = forAllSystems (system:
+        let pkgs = nixpkgs.legacyPackages.${system};
+        in {
+          default = pkgs.mkShell {
+            packages = [
+              (pkgs.python3.withPackages (ps: [ ps.fastapi ps.uvicorn ps.httpx ps.pytest ps.respx ps.python-dotenv ]))
+              pkgs.nodejs
+              pkgs.jq
+            ];
+          };
+        });
     };
 }
