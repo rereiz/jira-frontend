@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue } from './api'
-import { dropPlan, groupIssues, labelHue, nestIssues } from './components/ResultList'
+import { descendantCounts, dropPlan, groupIssues, labelHue, nestIssues, visibleIssues } from './components/ResultList'
 
 const issue = (key: string, parent?: { key: string; summary: string }) =>
   ({ id: key, key, fields: { summary: key, parent: parent && { key: parent.key, fields: { summary: parent.summary } } } }) as unknown as Issue
@@ -57,5 +57,20 @@ describe('nestIssues', () => {
     const g = groupIssues(list, 'none')
     expect(g[0].issues.map((i) => i.key)).toEqual(['P-1', 'C-1'])
     expect(g[0].depth?.get('C-1')).toBe(1)
+  })
+})
+
+describe('collapsing nested rows', () => {
+  // E-1 > S-1 > T-1, E-1 > S-2, X-1
+  const list = [issue('E-1'), issue('S-1', { key: 'E-1', summary: '' }), issue('T-1', { key: 'S-1', summary: '' }), issue('S-2', { key: 'E-1', summary: '' }), issue('X-1')]
+  const g = groupIssues(list, 'none')[0]
+  it('counts all descendants per parent', () => {
+    const n = descendantCounts(g)
+    expect([n.get('E-1'), n.get('S-1'), n.get('S-2'), n.get('X-1')]).toEqual([3, 1, undefined, undefined])
+  })
+  it('hides everything below a collapsed parent, at any depth', () => {
+    expect(visibleIssues(g, new Set(['S-1'])).map((i) => i.key)).toEqual(['E-1', 'S-1', 'S-2', 'X-1'])
+    expect(visibleIssues(g, new Set(['E-1'])).map((i) => i.key)).toEqual(['E-1', 'X-1'])
+    expect(visibleIssues(g, new Set()).map((i) => i.key)).toEqual(['E-1', 'S-1', 'T-1', 'S-2', 'X-1'])
   })
 })

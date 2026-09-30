@@ -14,7 +14,8 @@
 - **Grouping** by status category, sprint or epic (epics in rank order); approximate total count;
   load more.
 - **Nesting**: a ticket whose parent is also listed (in the same group) sits indented under it,
-  at any depth, e.g. epic → story → subtask.
+  at any depth, e.g. epic → story → subtask. The ▾ / ▸ toggle on a parent hides or shows
+  everything nested below it; `j` / `k` skip hidden rows.
 - **Drag to re-rank** when sorted by rank; epic groups can be re-ranked too.
 - **Keyboard**: `j`/`k` move, `Enter` open, `x` select, `c` copy prompt, `o` open in Jira,
   `n` new issue, `/` focus text search, `Esc` close, `?` shows this list in the app.

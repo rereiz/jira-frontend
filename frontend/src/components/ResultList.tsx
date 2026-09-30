@@ -33,6 +33,31 @@ export function nestIssues(issues: Issue[]): { issues: Issue[]; depth: Map<strin
   return { issues: out, depth }
 }
 
+/** Number of nested rows below each parent in a nested group (parents only). */
+export function descendantCounts(g: Group): Map<string, number> {
+  const out = new Map<string, number>()
+  const d = (i: Issue) => g.depth?.get(i.key) ?? 0
+  g.issues.forEach((p, idx) => {
+    let n = 0
+    while (idx + n + 1 < g.issues.length && d(g.issues[idx + n + 1]) > d(p)) n++
+    if (n) out.set(p.key, n)
+  })
+  return out
+}
+
+/** Rows of a nested group with everything below a collapsed parent left out. */
+export function visibleIssues(g: Group, collapsed: Set<string>): Issue[] {
+  const out: Issue[] = []
+  let hideBelow = Infinity // depth of the collapsed parent currently hiding rows
+  for (const i of g.issues) {
+    const d = g.depth?.get(i.key) ?? 0
+    if (d > hideBelow) continue
+    hideBelow = collapsed.has(i.key) ? d : Infinity
+    out.push(i)
+  }
+  return out
+}
+
 /** Groups issues; for epic grouping, `epicOrder` (epic keys by rank) orders the groups, unknown epics after, "No epic" last. */
 export function groupIssues(issues: Issue[], groupBy: GroupBy, sprintField?: string, epicOrder: string[] = []): Group[] {
   return groupFlat(issues, groupBy, sprintField, epicOrder).map((g) => ({ ...g, ...nestIssues(g.issues) }))
@@ -116,11 +141,14 @@ type Props = {
   selected: Set<string>
   onToggle: (key: string) => void
   onToggleAll: () => void
+  /** Parents whose nested children are hidden. */
+  collapsedParents: Set<string>
+  onToggleParent: (key: string) => void
 }
 
 type Drag = { kind: 'issue' | 'epic'; key: string; group: string }
 
-export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, promptFor, selected, onToggle, onToggleAll }: Props) {
+export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, promptFor, selected, onToggle, onToggleAll, collapsedParents, onToggleParent }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -183,16 +211,21 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
               <td colSpan={9}><span className="chev">{collapsed.has(g.name) ? '▸' : '▾'}</span>{g.name} <span className="muted">({g.issues.length})</span></td>
             </tr>
           )}
-          {!collapsed.has(g.name) && g.issues.map((i) => {
+          {!collapsed.has(g.name) && (() => {
+            const counts = descendantCounts(g)
+            const rows = visibleIssues(g, collapsedParents)
+            return rows.map((i) => {
             const f = i.fields
             const depth = g.depth?.get(i.key) ?? 0
+            const kids = counts.get(i.key) ?? 0
+            const shut = kids > 0 && collapsedParents.has(i.key)
             return (
               <tr
                 key={i.key}
                 className={cls(i.key === selectedKey && 'selected', selected.has(i.key) && 'checked', over === i.key && 'drop-target')}
                 onClick={() => onSelect(i.key)}
                 data-key={i.key}
-                {...dragProps({ kind: 'issue', key: i.key, group: g.name }, g.issues.map((x) => x.key), f.summary)}
+                {...dragProps({ kind: 'issue', key: i.key, group: g.name }, rows.map((x) => x.key), f.summary)}
               >
                 <td className="check" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={selected.has(i.key)} onChange={() => onToggle(i.key)} />
@@ -211,7 +244,11 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                 </td>
                 <td className="summary" style={depth ? { paddingLeft: `${8 + depth * 20}px` } : undefined}>
                   {depth > 0 && <span className="nest" title={`Under ${f.parent?.key}`}>↳ </span>}
-                  {f.summary}{f.parent && depth === 0 && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} />
+                  {kids > 0 && (
+                    <button type="button" className="twisty" title={shut ? `Show ${kids} nested` : `Hide ${kids} nested`}
+                      onClick={(e) => { e.stopPropagation(); onToggleParent(i.key) }}>{shut ? '▸' : '▾'}</button>
+                  )}
+                  {f.summary}{shut && <span className="muted"> · {kids} hidden</span>}{f.parent && depth === 0 && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} />
                 </td>
                 <td><span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span></td>
                 <td>{f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="muted">—</span>}</td>
@@ -221,7 +258,8 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                 <td className="updated" title={new Date(f.updated).toLocaleString()}>{ago(f.updated)}</td>
               </tr>
             )
-          })}
+          })
+          })()}
         </tbody>
       ))}
     </table>

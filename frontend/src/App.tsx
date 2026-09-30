@@ -7,7 +7,7 @@ import CreateIssue from './components/CreateIssue'
 import Reports from './components/Reports'
 import FilterBar, { SortControl } from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
-import ResultList, { GROUP_LABELS, currentSprint, groupIssues, type GroupBy } from './components/ResultList'
+import ResultList, { GROUP_LABELS, currentSprint, groupIssues, visibleIssues, type GroupBy } from './components/ResultList'
 import { countJql, defaultFilter, labelVariants, toJql, type FilterState } from './jql'
 import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
 import { loadCardColors, saveCardColors, type CardColor } from './cardcolor'
@@ -81,11 +81,16 @@ export default function App() {
     mutationFn: ({ keys, plan }: { keys: string[]; plan: RankPlan }) => rankIssues(keys, plan),
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ['search'] }), queryClient.invalidateQueries({ queryKey: ['rankOrder'] })]),
   })
-  const ordered = useMemo(() => groups.flatMap((g) => g.issues.map((i) => i.key)), [groups])
+  // Parents whose nested children are hidden. j/k walk only the rows on screen; select-all takes every loaded row.
+  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(new Set())
+  const toggleParent = (key: string) =>
+    setCollapsedParents((prev) => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next })
+  const ordered = useMemo(() => groups.flatMap((g) => visibleIssues(g, collapsedParents).map((i) => i.key)), [groups, collapsedParents])
+  const allKeys = useMemo(() => groups.flatMap((g) => g.issues.map((i) => i.key)), [groups])
   const checkedIssues = useMemo(() => issues.filter((i) => checked.has(i.key)), [issues, checked])
   const toggleChecked = (key: string) =>
     setChecked((prev) => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next })
-  const toggleAll = () => setChecked((prev) => (ordered.every((k) => prev.has(k)) ? new Set() : new Set(ordered)))
+  const toggleAll = () => setChecked((prev) => (allKeys.every((k) => prev.has(k)) ? new Set() : new Set(allKeys)))
 
   // Epic filter options: open epics in the selected projects, else in the projects of the loaded issues.
   const epicProjects = useMemo(
@@ -241,6 +246,8 @@ export default function App() {
           selected={checked}
           onToggle={toggleChecked}
           onToggleAll={toggleAll}
+          collapsedParents={collapsedParents}
+          onToggleParent={toggleParent}
         />
         {results.hasNextPage && (
           <button type="button" className="more" disabled={results.isFetchingNextPage} onClick={() => results.fetchNextPage()}>
