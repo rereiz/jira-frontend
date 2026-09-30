@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { approximateCount, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
-import Board from './components/Board'
+import Board, { type BoardQuick } from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
 import Reports from './components/Reports'
@@ -32,6 +32,8 @@ export default function App() {
   const [template, setTemplate] = useState(loadTemplate)
   const [creating, setCreating] = useState(false)
   const [help, setHelp] = useState(false)
+  // Board quick filters live here so they survive switching to List or Reports and back.
+  const [boardQuick, setBoardQuick] = useState<BoardQuick>({ labels: [] })
   type View = 'list' | 'board' | 'reports'
   const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'reports' ? v : 'list' })
   const switchView = (v: View) => { setView(v); localStorage.setItem('jira-front.view', v) }
@@ -177,6 +179,8 @@ export default function App() {
             selectedKey={selectedKey}
             onSelect={setSelectedKey}
             promptFor={promptFor}
+            quick={boardQuick}
+            onQuickChange={setBoardQuick}
           />
         </main>
       ) : (

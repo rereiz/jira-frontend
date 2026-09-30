@@ -54,4 +54,17 @@ describe('matchesQuick', () => {
     expect(matchesQuick(withEpic, q({ labels: ['A'] }))).toBe(true) // case-insensitive
     expect(matchesQuick(withEpic, q({ labels: ['z'] }))).toBe(false)
   })
+  it('negates epic and labels: excludes matching cards, keeps the rest', () => {
+    const withEpic = issue('ABC-3', '1', { parent: { key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a', 'b'] })
+    const bare = issue('ABC-4', '1')
+    expect(matchesQuick(withEpic, q({ epics: ['E-1'], epicsNot: true }))).toBe(false)
+    expect(matchesQuick(withEpic, q({ epics: ['E-2'], epicsNot: true }))).toBe(true)
+    expect(matchesQuick(bare, q({ epics: ['E-1'], epicsNot: true }))).toBe(true)
+    expect(matchesQuick(bare, q({ epics: ['none'], epicsNot: true }))).toBe(false) // "not No epic" = has an epic
+    expect(matchesQuick(withEpic, q({ epics: ['none'], epicsNot: true }))).toBe(true)
+    expect(matchesQuick(withEpic, q({ labels: ['B'], labelsNot: true }))).toBe(false) // any selected label excludes, case-insensitive
+    expect(matchesQuick(withEpic, q({ labels: ['z'], labelsNot: true }))).toBe(true)
+    expect(matchesQuick(bare, q({ labels: ['a'], labelsNot: true }))).toBe(true)
+    expect(matchesQuick(bare, q({ labelsNot: true }))).toBe(true) // nothing selected = no filter
+  })
 })

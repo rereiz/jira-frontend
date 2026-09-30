@@ -7,6 +7,9 @@ import { refreshAfterEdit } from '../refresh'
 import MultiSelect from './MultiSelect'
 import { initials, labelStyle, SubtaskBadge } from './ResultList'
 
+/** Board filters kept by the app across view switches. No assignee chosen yet means "me". */
+export type BoardQuick = { assignee?: string; labels: string[]; labelsNot?: boolean }
+
 type Props = {
   meta: Meta
   sprintField?: string
@@ -15,9 +18,11 @@ type Props = {
   selectedKey: string | null
   onSelect: (key: string) => void
   promptFor: (key: string, summary: string) => string
+  quick: BoardQuick
+  onQuickChange: (q: BoardQuick) => void
 }
 
-export default function Board({ meta, sprintField, boardId, onBoardChange, selectedKey, onSelect, promptFor }: Props) {
+export default function Board({ meta, sprintField, boardId, onBoardChange, selectedKey, onSelect, promptFor, quick, onQuickChange }: Props) {
   const qc = useQueryClient()
   const boards = useQuery({ queryKey: ['boards'], queryFn: fetchBoards, staleTime: 30 * 60_000 })
   const config = useQuery({ queryKey: ['boardConfig', boardId], queryFn: () => fetchBoardConfig(boardId!), enabled: !!boardId, staleTime: 30 * 60_000 })
@@ -33,9 +38,12 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   })
 
   const [text, setText] = useState('')
-  const [assignee, setAssignee] = useState(() => meta.myself.accountId)
+  const assignee = quick.assignee ?? meta.myself.accountId
+  const setAssignee = (a: string) => onQuickChange({ ...quick, assignee: a })
   const [epics, setEpics] = useState<string[]>([])
-  const [labels, setLabels] = useState<string[]>([])
+  const [epicsNot, setEpicsNot] = useState(false)
+  const labels = quick.labels
+  const setLabels = (l: string[]) => onQuickChange({ ...quick, labels: l })
   const [drag, setDrag] = useState<{ key: string; column: number } | null>(null)
   const [over, setOver] = useState<{ column: number; key?: string } | null>(null)
   const [moved, setMoved] = useState<Record<string, number>>({}) // optimistic: key -> column index until refetch
@@ -75,7 +83,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
       }
     }
   }
-  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, labels }))
+  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, labels, epicsNot, labelsNot: quick.labelsNot }))
   const me = meta.myself.accountId
   const all = issues.data ?? []
   const epicOptions = [
@@ -128,8 +136,8 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
             </optgroup>
           )}
         </select>
-        <MultiSelect label="Epic" options={epicOptions} selected={epics} onChange={setEpics} />
-        <MultiSelect label="Labels" options={labelOptions} selected={labels} onChange={setLabels} />
+        <MultiSelect label="Epic" options={epicOptions} selected={epics} onChange={setEpics} negated={epicsNot} onNegate={setEpicsNot} />
+        <MultiSelect label="Labels" options={labelOptions} selected={labels} onChange={setLabels} negated={quick.labelsNot} onNegate={(n) => onQuickChange({ ...quick, labelsNot: n })} />
         <span className="muted">
           {issues.isFetching ? 'Loading…' : issues.data ? `${issues.data.length} issues` : ''}
           {move.isPending && ' · moving…'}

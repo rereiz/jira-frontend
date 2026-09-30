@@ -35,17 +35,20 @@ export type QuickFilter = {
   assignee: string // 'any' | 'unassigned' | accountId
   epics: string[] // parent keys; 'none' = no parent; empty = any
   labels: string[] // any of, case-insensitive; empty = any
+  epicsNot?: boolean // exclude the selected epics instead
+  labelsNot?: boolean // exclude cards carrying any selected label instead
 }
 
 /** Client-side quick filter for cards. */
-export function matchesQuick(issue: Issue, { text, assignee, epics, labels }: QuickFilter): boolean {
+export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epicsNot = false, labelsNot = false }: QuickFilter): boolean {
   const a = issue.fields.assignee?.accountId
   if (assignee === 'unassigned' ? a !== undefined : assignee !== 'any' && a !== assignee) return false
   const parent = issue.fields.parent?.key
-  if (epics.length && !(parent ? epics.includes(parent) : epics.includes('none'))) return false
+  // "not" flips the match: a card is kept when its epic, or none of its labels, is among the selected.
+  if (epics.length && (parent ? epics.includes(parent) : epics.includes('none')) === epicsNot) return false
   if (labels.length) {
     const want = labels.map((l) => l.toLowerCase())
-    if (!issue.fields.labels.some((l) => want.includes(l.toLowerCase()))) return false
+    if (issue.fields.labels.some((l) => want.includes(l.toLowerCase())) === labelsNot) return false
   }
   const q = text.trim().toLowerCase()
   if (!q) return true
