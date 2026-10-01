@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BoardConfig, Issue, Status, Transition } from './api'
-import { matchesQuick, pickTransition, placeIssues } from './board'
+import { matchesQuick, parseHiddenColumns, pickTransition, placeIssues, toggleColumn } from './board'
 
 const status = (id: string, name: string): Status => ({ id, name, statusCategory: { key: 'new', name: 'To Do', colorName: 'x' } })
 const issue = (key: string, statusId: string, extra: Partial<Issue['fields']> = {}) =>
@@ -66,5 +66,20 @@ describe('matchesQuick', () => {
     expect(matchesQuick(withEpic, q({ labels: ['z'], labelsNot: true }))).toBe(true)
     expect(matchesQuick(bare, q({ labels: ['a'], labelsNot: true }))).toBe(true)
     expect(matchesQuick(bare, q({ labelsNot: true }))).toBe(true) // nothing selected = no filter
+  })
+})
+
+describe('hidden columns', () => {
+  it('toggles a column per board without touching other boards', () => {
+    const a = toggleColumn({}, 186, 'UI Design needed')
+    expect(a).toEqual({ 186: ['UI Design needed'] })
+    const b = toggleColumn(a, 48, 'Done')
+    expect(b).toEqual({ 186: ['UI Design needed'], 48: ['Done'] })
+    expect(toggleColumn(b, 186, 'UI Design needed')).toEqual({ 48: ['Done'] })
+  })
+  it('reads stored settings defensively', () => {
+    expect(parseHiddenColumns('{"186":["UI Design needed"],"x":"bad"}')).toEqual({ 186: ['UI Design needed'] })
+    expect(parseHiddenColumns('not json')).toEqual({})
+    expect(parseHiddenColumns(null)).toEqual({})
   })
 })

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { copyText } from '../prompt'
 import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
-import { matchesQuick, pickTransition, placeIssues } from '../board'
+import { loadHiddenColumns, matchesQuick, pickTransition, placeIssues, saveHiddenColumns, toggleColumn } from '../board'
 import { cardColor, type CardColor } from '../cardcolor'
 import { refreshAfterEdit } from '../refresh'
 import MultiSelect from './MultiSelect'
@@ -51,6 +51,9 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   const [over, setOver] = useState<{ column: number; key?: string } | null>(null)
   const [moved, setMoved] = useState<Record<string, number>>({}) // optimistic: key -> column index until refetch
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [hiddenCols, setHiddenCols] = useState(loadHiddenColumns)
+  const hidden = boardId ? hiddenCols[boardId] ?? [] : []
+  const toggleCol = (name: string) => { if (!boardId) return; const next = toggleColumn(hiddenCols, boardId, name); setHiddenCols(next); saveHiddenColumns(next) }
   const copyPrompt = async (key: string, summary: string) => {
     await copyText(promptFor(key, summary))
     setCopiedKey(key)
@@ -146,6 +149,16 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
           {move.isPending && ' · moving…'}
           {placed && placed.unmapped.length > 0 && ` · ${placed.unmapped.length} in statuses not on this board`}
         </span>
+        {placed && hidden.length > 0 && (
+          <span className="hiddencols">
+            <span className="muted">Hidden:</span>
+            {placed.columns.filter((c) => hidden.includes(c.name)).map((c) => (
+              <button key={c.name} type="button" className="chip" title="Show this column again" onClick={() => toggleCol(c.name)}>
+                {c.name} <span className="count">{visible(c.issues).length}</span>
+              </button>
+            ))}
+          </span>
+        )}
         {(move.error || rank.error || issues.error || config.error) && <span className="error">{String(move.error ?? rank.error ?? issues.error ?? config.error)}</span>}
       </div>
       {active?.goal && sprintId === active.id && (
@@ -156,7 +169,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
       )}
       {placed && (
         <div className="columns">
-          {placed.columns.map((c, ci) => (
+          {placed.columns.map((c, ci) => hidden.includes(c.name) ? null : (
             <section
               key={c.name}
               className={over?.column === ci && drag?.column !== ci ? 'column drop-target' : 'column'}
@@ -164,7 +177,10 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}
               onDrop={(e) => { e.preventDefault(); onDrop(ci, over?.key) }}
             >
-              <header title={c.statusNames.join(', ')}>{c.name} <span className="count">{visible(c.issues).length}</span></header>
+              <header title={c.statusNames.join(', ')}>
+                {c.name} <span className="count">{visible(c.issues).length}</span>
+                <button type="button" className="hidecol" title="Hide this column (bring it back from the Hidden list above)" onClick={() => toggleCol(c.name)}>–</button>
+              </header>
               <div className="cards">
                 {visible(c.issues).map((i) => {
                   const f = i.fields

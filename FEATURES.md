@@ -56,6 +56,8 @@ split into requests and progress is shown per request.
   a card in the same column to re-rank.
 - Client-side filters: text, assignee (defaults to you), epic and labels, both with "is not".
   Assignee and labels are kept when you switch views.
+- **Hide columns** you don't use: the – on a column header (shown on hover) hides it on that board;
+  hidden columns are listed with their card counts in the bar above, click one to bring it back.
 - **Card colors**: under `?` → "Board card colors…", pick a color per label; cards carrying one
   get a tinted background and a colored edge. A card with several uses the top row (reorder with ↑).
 

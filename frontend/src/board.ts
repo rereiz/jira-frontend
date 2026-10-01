@@ -55,3 +55,28 @@ export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epic
   const f = issue.fields
   return [issue.key, f.summary, f.assignee?.displayName ?? '', ...f.labels, f.parent?.fields.summary ?? ''].some((s) => s.toLowerCase().includes(q))
 }
+
+/** Board columns the user has hidden, by board id → column names. Personal, kept in this browser. */
+export type HiddenColumns = Record<string, string[]>
+const HIDDEN_KEY = 'jira-front.hiddenColumns'
+
+export function parseHiddenColumns(raw: string | null): HiddenColumns {
+  try {
+    const v = JSON.parse(raw ?? '{}')
+    return Object.fromEntries(Object.entries(v ?? {}).filter((e): e is [string, string[]] => Array.isArray(e[1]) && e[1].every((n) => typeof n === 'string')))
+  } catch {
+    return {}
+  }
+}
+export function loadHiddenColumns(): HiddenColumns {
+  try { return parseHiddenColumns(localStorage.getItem(HIDDEN_KEY)) } catch { return {} }
+}
+export function saveHiddenColumns(h: HiddenColumns) {
+  try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(h)) } catch { /* storage blocked: lasts this session */ }
+}
+export function toggleColumn(h: HiddenColumns, boardId: number, name: string): HiddenColumns {
+  const cur = h[boardId] ?? []
+  const next = cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]
+  const { [boardId]: _, ...rest } = h
+  return next.length ? { ...rest, [boardId]: next } : rest
+}
