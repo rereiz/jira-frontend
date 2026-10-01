@@ -89,9 +89,13 @@ describe('toJql', () => {
   })
 
   it('epic variants', () => {
-    expect(toJql(f({ epics: ['ABC-1', 'ABC-2'] })).jql).toBe('parent in ("ABC-1", "ABC-2") ORDER BY updated DESC')
+    // the selected epics themselves are listed along with their children, past the other filters
+    expect(toJql(f({ epics: ['ABC-1', 'ABC-2'] })).jql).toBe('(parent in ("ABC-1", "ABC-2")) OR key in ("ABC-1", "ABC-2") ORDER BY updated DESC')
+    expect(toJql(f({ involvement: 'mine', epics: ['ABC-1'] })).jql).toBe(
+      '((assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND parent in ("ABC-1")) OR key in ("ABC-1") ORDER BY updated DESC',
+    )
     expect(toJql(f({ epics: ['none'] })).jql).toBe('parent is EMPTY ORDER BY updated DESC')
-    expect(toJql(f({ epics: ['ABC-1', 'none'] })).jql).toBe('(parent in ("ABC-1") OR parent is EMPTY) ORDER BY updated DESC')
+    expect(toJql(f({ epics: ['ABC-1', 'none'] })).jql).toBe('((parent in ("ABC-1") OR parent is EMPTY)) OR key in ("ABC-1") ORDER BY updated DESC')
   })
 
   it('assignee variants', () => {

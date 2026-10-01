@@ -4,6 +4,7 @@
 - **Structured filters** that compile to JQL: involvement (assigned / reported / watching), assignee,
   project, status or status category, issue type, epic, sprint (active / future / named / none),
   labels (any / all), text, updated within N days, unresolved only, sort field and direction.
+  Filtering on an epic lists the epic itself too, even when the other filters would leave it out.
 - **Project-aware options**: statuses and types come from the selected projects' workflows, epics
   from those projects, labels present in the results are listed first, and the assignee list shows
   people active in the project first (suspended and deactivated accounts are hidden).

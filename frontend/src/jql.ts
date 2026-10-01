@@ -100,6 +100,7 @@ export function toJql(s: FilterState, variants: Record<string, string[]> = {}): 
   if (statusParts.length === 1) (not('status') ? other : restrictive).push(statusParts[0])
   else if (statusParts.length === 2) (not('status') ? other : restrictive).push(not('status') ? statusParts.join(' AND ') : `(${statusParts.join(' OR ')})`)
   if (s.issueTypes.length) other.push(`issuetype ${op('issueTypes')} ${list(s.issueTypes)}`)
+  let shownEpics: string[] = []
   if (s.epics.length) {
     const keys = s.epics.filter((k) => k !== 'none')
     const none = s.epics.includes('none')
@@ -108,6 +109,7 @@ export function toJql(s: FilterState, variants: Record<string, string[]> = {}): 
       const parts = [...(keys.length ? [`parent not in ${list(keys)}`, ...(none ? [] : ['parent is EMPTY'])] : []), ...(none && !keys.length ? ['parent is not EMPTY'] : [])]
       other.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0])
     } else {
+      shownEpics = keys
       const parts = [...(keys.length ? [`parent in ${list(keys)}`] : []), ...(none ? ['parent is EMPTY'] : [])]
       restrictive.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0])
     }
@@ -133,7 +135,9 @@ export function toJql(s: FilterState, variants: Record<string, string[]> = {}): 
   const bounded = restrictive.length > 0
   const clauses = [...restrictive, ...other]
   if (!bounded) clauses.push(FALLBACK_BOUND)
-  return { jql: `${clauses.join(' AND ')} ORDER BY ${s.orderBy.field} ${s.orderBy.dir}`, bounded }
+  // The chosen epics themselves are listed too, whatever the other filters say: you picked them on purpose.
+  const where = shownEpics.length ? `(${clauses.join(' AND ')}) OR key in ${list(shownEpics)}` : clauses.join(' AND ')
+  return { jql: `${where} ORDER BY ${s.orderBy.field} ${s.orderBy.dir}`, bounded }
 }
 
 export function countJql(jql: string): string {
