@@ -45,7 +45,7 @@ describe('matchesQuick', () => {
     expect(matchesQuick(issue('ABC-2', '1'), q({ assignee: 'unassigned' }))).toBe(true)
   })
   it('filters by epic (parent key or none) and labels (any of)', () => {
-    const withEpic = issue('ABC-3', '1', { parent: { key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a'] })
+    const withEpic = issue('ABC-3', '1', { parent: { id: '1', key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a'] })
     expect(matchesQuick(withEpic, q({ epics: ['E-1'] }))).toBe(true)
     expect(matchesQuick(withEpic, q({ epics: ['E-2'] }))).toBe(false)
     expect(matchesQuick(withEpic, q({ epics: ['none'] }))).toBe(false)
@@ -55,7 +55,7 @@ describe('matchesQuick', () => {
     expect(matchesQuick(withEpic, q({ labels: ['z'] }))).toBe(false)
   })
   it('negates epic and labels: excludes matching cards, keeps the rest', () => {
-    const withEpic = issue('ABC-3', '1', { parent: { key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a', 'b'] })
+    const withEpic = issue('ABC-3', '1', { parent: { id: '1', key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a', 'b'] })
     const bare = issue('ABC-4', '1')
     expect(matchesQuick(withEpic, q({ epics: ['E-1'], epicsNot: true }))).toBe(false)
     expect(matchesQuick(withEpic, q({ epics: ['E-2'], epicsNot: true }))).toBe(true)

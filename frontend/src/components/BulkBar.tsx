@@ -3,15 +3,17 @@ import { useState } from 'react'
 import { fetchEpics, type Issue, type Meta } from '../api'
 import { bulkEdit, clearParentEdit, labelEdit, parseIssueKey, setParentEdit, type BulkResult } from '../bulk'
 import { refreshAfterEdit } from '../refresh'
+import MoveDialog from './MoveDialog'
 
-type Props = { issues: Issue[]; meta: Meta; onClear: () => void }
+type Props = { issues: Issue[]; meta: Meta; site: string; onClear: () => void; onDeselect: (keys: string[]) => void }
 
-export default function BulkBar({ issues, meta, onClear }: Props) {
+export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Props) {
   const qc = useQueryClient()
   const [addLabel, setAddLabel] = useState('')
   const [removeLabel, setRemoveLabel] = useState('')
   const [parent, setParent] = useState('')
   const [notify, setNotify] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<BulkResult | null>(null)
 
@@ -58,6 +60,8 @@ export default function BulkBar({ issues, meta, onClear }: Props) {
         <button type="button" disabled={!!busy} onClick={() => run('clear-parent', clearParentEdit())}>Clear parent</button>
       </span>
 
+      <button type="button" disabled={!!busy} className={moving ? 'active' : ''} onClick={() => setMoving(!moving)}>Move to project…</button>
+
       <label className="check" title="Off: Jira sends no update emails for these edits">
         <input type="checkbox" checked={notify} disabled={!!busy} onChange={(e) => setNotify(e.target.checked)} /> Notify watchers
       </label>
@@ -68,6 +72,7 @@ export default function BulkBar({ issues, meta, onClear }: Props) {
           {result.ok.length} updated{result.failed.length > 0 && `, ${result.failed.length} failed: ${result.failed.map((f) => `${f.key} (${f.error})`).join('; ')}`}
         </span>
       )}
+      {moving && <MoveDialog issues={issues} meta={meta} site={site} onDeselect={onDeselect} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); onClear() }} />}
     </div>
   )
 }

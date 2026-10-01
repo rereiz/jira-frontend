@@ -6,15 +6,28 @@ export class JiraError extends Error {
   }
 }
 
+/** Human-readable text from a Jira error body, whatever its shape: `errorMessages`, `errors` as a map or
+ *  an array of `{ message }`, bulk-edit `entries`, `detail`. Unknown shapes come back as JSON. */
+export function errorText(body: unknown): string {
+  if (!body || typeof body !== 'object') return body ? String(body) : ''
+  const b = body as Record<string, unknown>
+  const flat = (v: unknown): string[] =>
+    typeof v === 'string' ? [v]
+    : Array.isArray(v) ? v.flatMap(flat)
+    : v && typeof v === 'object' ? ('message' in v ? flat((v as { message: unknown }).message) : Object.values(v).flatMap(flat))
+    : []
+  const entries = Array.isArray(b.entries) ? b.entries.flatMap((e: { issueKey?: string; errors?: unknown }) => flat(e.errors).map((m) => `${e.issueKey}: ${m}`)) : []
+  const parts = [...flat(b.errorMessages), ...flat(b.errors), ...entries, ...flat(b.message), ...flat(b.detail)]
+  if (parts.length) return parts.join('; ')
+  return Object.keys(b).length ? JSON.stringify(b) : ''
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } })
   if (!r.ok || r.status === 207) {
     let msg = `${r.status} ${r.statusText}`
     try {
-      const body = await r.json()
-      const entries = (body.entries ?? []).flatMap((e: { issueKey?: string; errors?: string[] }) => (e.errors ?? []).map((m) => `${e.issueKey}: ${m}`))
-      const parts = [...(body.errorMessages ?? []), ...Object.values(body.errors ?? {}), ...entries, body.detail].filter(Boolean)
-      if (parts.length) msg = parts.join('; ')
+      msg = errorText(await r.json()) || msg
     } catch {
       /* non-JSON error body */
     }
@@ -29,7 +42,8 @@ export type Named = { id: string; name: string; iconUrl?: string }
 export type User = { accountId: string; displayName: string; avatarUrls?: Record<string, string>; active?: boolean; accountType?: string }
 export type Status = Named & { statusCategory: { key: 'new' | 'indeterminate' | 'done'; name: string; colorName: string } }
 export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; goal?: string; startDate?: string; endDate?: string; completeDate?: string }
-export type Field = { id: string; name: string; schema?: { type: string; custom?: string } }
+/** `scope` is set for fields that belong to one team-managed project. */
+export type Field = { id: string; name: string; schema?: { type: string; custom?: string }; scope?: { type: string; project?: { id: string } } }
 
 export type Meta = {
   myself: User & { self: string }
@@ -59,7 +73,7 @@ export type IssueFields = {
   created: string
   resolution: Named | null
   project: { key: string; name: string }
-  parent?: { key: string; fields: { summary: string; issuetype: Named } }
+  parent?: { id: string; key: string; fields: { summary: string; issuetype: Named } }
   subtasks?: Subtask[]
   description?: unknown
   [custom: string]: unknown
@@ -150,15 +164,57 @@ export const updateWorklog = (key: string, id: string, w: { timeSpentSeconds: nu
   jira<Worklog>(`rest/api/3/issue/${key}/worklog/${id}?adjustEstimate=auto`, { method: 'PUT', body: JSON.stringify(w) })
 
 /** Open epics in the given projects, by rank, for the bulk parent picker. */
-export const fetchEpics = (projects: string[]) =>
-  projects.length
-    ? search(`project in (${projects.map((p) => `"${p}"`).join(', ')}) AND issuetype = Epic AND resolution is EMPTY ORDER BY Rank ASC`, undefined)
-    : Promise.resolve({ issues: [], isLast: true } as SearchPage)
+export async function fetchEpics(projects: string[], maxIssues = 1000): Promise<SearchPage> {
+  if (!projects.length) return { issues: [], isLast: true }
+  const jql = `project in (${projects.map((p) => `"${p}"`).join(', ')}) AND issuetype = Epic AND resolution is EMPTY ORDER BY Rank ASC`
+  const issues: Issue[] = []
+  let token: string | undefined
+  do { // all pages: a project can have more open epics than one page holds
+    const page = await search(jql, undefined, token)
+    issues.push(...page.issues)
+    token = page.isLast ? undefined : page.nextPageToken
+  } while (token && issues.length < maxIssues)
+  return { issues, isLast: true }
+}
 
 /** Issue types of a project with the statuses each can be in (workflow-scoped). */
 export type IssueTypeWithStatus = Named & { subtask: boolean; statuses: Status[] }
 export const fetchProjectStatuses = (project: string) =>
   jira<IssueTypeWithStatus[]>(`rest/api/3/project/${encodeURIComponent(project)}/statuses`)
+
+// --- Moving issues between projects ----------------------------------------
+
+import type { MovePayload } from './move'
+
+export const bulkMove = (payload: MovePayload) =>
+  jira<{ taskId: string }>('rest/api/3/bulk/issues/move', { method: 'POST', body: JSON.stringify(payload) })
+export type BulkTask = {
+  taskId: string
+  status: 'ENQUEUED' | 'RUNNING' | 'COMPLETE' | 'FAILED' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'DEAD'
+  progressPercent?: number
+  processedAccessibleIssues?: number[]
+  failedAccessibleIssues?: Record<string, string[]>
+  invalidOrInaccessibleIssueCount?: number
+  totalIssueCount?: number
+}
+export const fetchBulkTask = (taskId: string) => jira<BulkTask>(`rest/api/3/bulk/queue/${taskId}`)
+
+/** How many of `keys` have a value in each of `fieldIds` (100 keys per search). */
+export async function fieldUsage(keys: string[], fieldIds: string[]): Promise<Record<string, number>> {
+  const used: Record<string, number> = {}
+  if (!fieldIds.length) return used
+  for (let i = 0; i < keys.length; i += 100) {
+    const page = await jira<SearchPage>('rest/api/3/search/jql', {
+      method: 'POST',
+      body: JSON.stringify({ jql: `key in (${keys.slice(i, i + 100).join(', ')})`, fields: fieldIds, maxResults: 100 }),
+    })
+    for (const issue of page.issues) for (const f of fieldIds) {
+      const v = issue.fields?.[f] // some issue kinds come back without fields
+      if (v != null && !(Array.isArray(v) && v.length === 0) && v !== '') used[f] = (used[f] ?? 0) + 1
+    }
+  }
+  return used
+}
 
 // --- Phase 3: field editing and creation ---------------------------------
 

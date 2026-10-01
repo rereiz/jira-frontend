@@ -233,7 +233,7 @@ export default function App() {
         </div>
         {results.error && <p className="error">{String(results.error)}</p>}
         {rank.error && <p className="error">Re-rank failed: {String(rank.error)}</p>}
-        {checkedIssues.length > 0 && <BulkBar issues={checkedIssues} meta={meta.data} onClear={() => setChecked(new Set())} />}
+        {checkedIssues.length > 0 && <BulkBar issues={checkedIssues} meta={meta.data} site={site} onClear={() => setChecked(new Set())} onDeselect={(keys) => setChecked((prev) => new Set([...prev].filter((k) => !keys.includes(k))))} />}
         <ResultList
           groups={groups}
           selectedKey={selectedKey}

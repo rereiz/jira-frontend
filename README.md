@@ -9,10 +9,10 @@ and forwards requests to Jira (there is no CORS for token auth); the UI is React
 Search and filter with structured controls or raw JQL, including "is not" filters, saved views,
 grouping, children nested under their parents, and drag-to-rank; an issue panel with quick edits,
 metadata-driven field editing, comments, and time logging (Jira worklogs, which Tempo reads);
-issue creation; bulk label and epic changes without spamming watchers; a board view mirroring
-Jira boards where dragging a card transitions it, with cards colored by label; sprint burndown
-and velocity reports; and one-gesture hand-off of a ticket to Claude Code. See
-[FEATURES.md](FEATURES.md) for the full list.
+issue creation; bulk label and epic changes without spamming watchers, and moving tickets to
+another project; a board view mirroring Jira boards where dragging a card transitions it, with
+cards colored by label; sprint burndown and velocity reports; and one-gesture hand-off of a ticket
+to Claude Code. See [FEATURES.md](FEATURES.md) for the full list.
 
 ## Setup
 

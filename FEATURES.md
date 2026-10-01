@@ -41,6 +41,14 @@ Check rows (checkbox, header select-all, or `x`) and a bar appears: add or remov
 clear the parent epic, for all selected issues at once, with per-issue results. Watchers get no
 update emails unless "Notify watchers" is ticked (skipping emails needs Jira or project admin rights).
 
+**Move to project…** moves the selected issues to another project with Jira's bulk move: issue
+types and statuses are matched by name, anything without a match must be mapped by hand, and the
+dialog lists what changes before you confirm: new keys, a table of tickets whose parent is not
+selected (they would arrive without one), each linked with its parent and with a Deselect button,
+and fields that exist only in a team-managed source project, whose values are lost. Parents move
+before their children so epic links survive; subtasks move with their parent. Large selections are
+split into requests and progress is shown per request.
+
 ## Board view
 - Mirrors any Jira board's own column configuration; sprint boards get a sprint selector and show
   the sprint goal, kanban boards show open work plus recently resolved.
