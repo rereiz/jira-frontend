@@ -37,8 +37,15 @@ export default function App() {
   const changeCardColors = (rules: CardColor[]) => { setCardColors(rules); saveCardColors(rules) }
   const [creating, setCreating] = useState(false)
   const [help, setHelp] = useState(false)
-  // Board quick filters live here so they survive switching to List or Reports and back.
-  const [boardQuick, setBoardQuick] = useState<BoardQuick>({ labels: [] })
+  // Board quick filters live here so they survive switching to List or Reports and back; the assignee is
+  // also kept in the browser so it survives a reload.
+  const [boardQuick, setBoardQuickState] = useState<BoardQuick>(() => {
+    try { return { labels: [], assignee: localStorage.getItem('jira-front.boardAssignee') ?? undefined } } catch { return { labels: [] } }
+  })
+  const setBoardQuick = (q: BoardQuick) => {
+    setBoardQuickState(q)
+    try { if (q.assignee) localStorage.setItem('jira-front.boardAssignee', q.assignee) } catch { /* storage blocked */ }
+  }
   type View = 'list' | 'board' | 'reports'
   const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'reports' ? v : 'list' })
   const switchView = (v: View) => { setView(v); localStorage.setItem('jira-front.view', v) }

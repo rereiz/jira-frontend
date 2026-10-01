@@ -55,7 +55,8 @@ split into requests and progress is shown per request.
 - **Drag a card to another column** to transition it (into that column's first status); drag onto
   a card in the same column to re-rank.
 - Client-side filters: text, assignee (defaults to you), epic and labels, both with "is not".
-  Assignee and labels are kept when you switch views.
+  Assignee and labels are kept when you switch views; the board you picked and the assignee are
+  also remembered across reloads and restarts.
 - **Hide columns** you don't use: the – on a column header (shown on hover) hides it on that board;
   hidden columns are listed with their card counts in the bar above, click one to bring it back.
 - **Card colors**: under `?` → "Board card colors…", pick a color per label; cards carrying one
