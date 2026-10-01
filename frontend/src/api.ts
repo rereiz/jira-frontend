@@ -199,6 +199,20 @@ export type BulkTask = {
 }
 export const fetchBulkTask = (taskId: string) => jira<BulkTask>(`rest/api/3/bulk/queue/${taskId}`)
 
+/** All non-subtask children of the given parents, every page (parents in chunks of 50). */
+export async function fetchChildren(parentKeys: string[], maxIssues = 2000): Promise<Issue[]> {
+  const out: Issue[] = []
+  for (let i = 0; i < parentKeys.length && out.length < maxIssues; i += 50) {
+    let token: string | undefined
+    do {
+      const page = await search(`parent in (${parentKeys.slice(i, i + 50).join(', ')})`, undefined, token)
+      out.push(...page.issues.filter((c) => !c.fields.issuetype.subtask))
+      token = page.isLast ? undefined : page.nextPageToken
+    } while (token && out.length < maxIssues)
+  }
+  return out
+}
+
 /** How many of `keys` have a value in each of `fieldIds` (100 keys per search). */
 export async function fieldUsage(keys: string[], fieldIds: string[]): Promise<Record<string, number>> {
   const used: Record<string, number> = {}

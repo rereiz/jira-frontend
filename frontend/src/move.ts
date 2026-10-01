@@ -177,3 +177,12 @@ export async function runMove(phases: MovePayload[][], { submit, poll, sleep = (
   }
   return result
 }
+
+/** Children of the selected parents that are not selected and not yet in the target. Jira removes their
+ *  parent link the moment the parent moves (a child can't have a parent in another project), so they must
+ *  be added to the move or knowingly left behind. Subtasks are excluded: they always travel with their parent. */
+export function strandedChildren(selected: Issue[], children: Issue[], target: string): Issue[] {
+  const moving = new Set(selected.filter((i) => i.fields.project.key !== target).map((i) => i.key))
+  const picked = new Set(selected.map((i) => i.key))
+  return children.filter((c) => !c.fields.issuetype.subtask && !picked.has(c.key) && c.fields.project.key !== target && !!c.fields.parent && moving.has(c.fields.parent.key))
+}

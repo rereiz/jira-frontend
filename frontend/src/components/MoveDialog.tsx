@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { bulkMove, fetchBulkTask, fetchProjectStatuses, fieldUsage, type Issue, type Meta, type Status } from '../api'
-import { defaultMap, planMove, runMove, type MoveProgress, type MoveResult } from '../move'
+import { bulkMove, fetchBulkTask, fetchChildren, fetchProjectStatuses, fieldUsage, type Issue, type Meta, type Status } from '../api'
+import { defaultMap, planMove, runMove, strandedChildren, type MoveProgress, type MoveResult } from '../move'
 import { refreshAfterEdit } from '../refresh'
 
 type Props = { issues: Issue[]; meta: Meta; site: string; onDeselect: (keys: string[]) => void; onClose: () => void; onMoved: () => void }
@@ -17,16 +17,24 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
   const [armed, setArmed] = useState(false)
   const [progress, setProgress] = useState<MoveProgress | null>(null)
   const [result, setResult] = useState<MoveResult | null>(null)
+  // Unselected children of moving parents lose their parent link the moment the parent moves, so the user
+  // must either add them or knowingly leave them before the move can start.
+  const [childChoice, setChildChoice] = useState<'add' | 'leave' | null>(null)
 
   const targetTypes = useQuery({ queryKey: ['projectStatuses', target], queryFn: () => fetchProjectStatuses(target), enabled: !!target })
   const standardTypes = (targetTypes.data ?? []).filter((t) => !t.subtask)
   const targetStatuses = [...new Map(standardTypes.flatMap((t) => t.statuses).map((s) => [s.id, s])).values()]
 
+  const parentKeys = issues.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target).map((i) => i.key).sort()
+  const children = useQuery({ queryKey: ['children', parentKeys], queryFn: () => fetchChildren(parentKeys), enabled: !!target && parentKeys.length > 0, staleTime: 60_000 })
+  const stranded = target ? strandedChildren(issues, children.data ?? [], target) : []
+  const all = childChoice === 'add' ? [...issues, ...stranded] : issues
+
   // What is being moved: standard issues' types, and statuses of those issues and their subtasks.
-  const movable = issues.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target)
+  const movable = all.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target)
   const sourceTypes = [...new Map(movable.map((i) => [i.fields.issuetype.id, i.fields.issuetype])).values()]
   // Selected subtasks whose parent is already in the target move on their own, so their statuses count too.
-  const leftSubs = issues.filter((i) => i.fields.issuetype.subtask && !!target && i.fields.parent?.key.startsWith(`${target}-`))
+  const leftSubs = all.filter((i) => i.fields.issuetype.subtask && !!target && i.fields.parent?.key.startsWith(`${target}-`))
   const sourceStatuses = [...new Map([...movable, ...leftSubs].flatMap((i) => [i.fields.status, ...(i.fields.subtasks ?? []).map((s) => s.fields.status)]).map((s) => [s.id, s] as [string, Status])).values()]
 
   // Name matches as defaults whenever the target changes.
@@ -36,6 +44,13 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
     setStatusMap(defaultMap(sourceStatuses, targetStatuses))
     setArmed(false)
   }, [targetTypes.data])
+  // Added children may bring types and statuses of their own: fill in name matches for those only.
+  useEffect(() => {
+    if (!targetTypes.data) return
+    setTypeMap((m) => ({ ...defaultMap(sourceTypes, standardTypes), ...m }))
+    setStatusMap((m) => ({ ...defaultMap(sourceStatuses, targetStatuses), ...m }))
+    setArmed(false)
+  }, [childChoice])
 
   // Fields that exist only in a team-managed source project lose their values on the move.
   const sourceIds = new Set(meta.projects.filter((p) => sourceProjects.includes(p.key)).map((p) => p.id))
@@ -45,16 +60,17 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
   const lost = scoped.filter((f) => usage.data?.[f.id]).map((f) => `${f.name} (${usage.data![f.id]})`)
 
   const subtaskType = (targetTypes.data ?? []).find((t) => t.subtask)?.id ?? ''
-  const plan = target ? planMove({ issues, target, typeMap, statusMap, subtaskType, notify }) : null
-  const ready = !!plan && plan.phases.length > 0 && !progress
-  const orphans = plan ? issues.filter((i) => plan.droppedParent.includes(i.key)) : []
+  const plan = target ? planMove({ issues: all, target, typeMap, statusMap, subtaskType, notify }) : null
+  const childrenDecided = !children.isFetching && (stranded.length === 0 || childChoice !== null)
+  const ready = !!plan && plan.phases.length > 0 && !progress && childrenDecided
+  const orphans = plan ? all.filter((i) => plan.droppedParent.includes(i.key)) : []
   const name = (id: string, list: { id: string; name: string }[]) => list.find((x) => x.id === id)?.name ?? id
 
   const run = async () => {
     if (!plan) return
     const r = await runMove(plan.phases, { submit: bulkMove, poll: fetchBulkTask }, setProgress)
     setResult(r)
-    await refreshAfterEdit(qc, issues.map((i) => i.key))
+    await refreshAfterEdit(qc, all.map((i) => i.key))
     if (!r.errors.length && !r.failed.length) onMoved()
   }
 
@@ -113,6 +129,36 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
               <li className="warn">Choose a target for {[...plan.missing.types.map((t) => (t === 'subtask' ? `subtasks (${target} has no subtask type)` : name(t, sourceTypes))), ...plan.missing.statuses.map((s) => name(s, sourceStatuses))].join(', ')}.</li>
             )}
           </ul>
+
+          {children.isFetching && <p className="muted">Checking for children of the selected tickets that are not selected…</p>}
+          {children.error && <p className="error">Couldn't check for unselected children: {String(children.error)}</p>}
+          {stranded.length > 0 && (
+            <div className="orphans">
+              <div className="orphans-head">
+                <span className="warn">
+                  {stranded.length === 1 ? '1 ticket is' : `${stranded.length} tickets are`} under a ticket you are moving but not selected.
+                  When the parent moves, Jira removes their parent link.
+                </span>
+                <span className="grow" />
+                <button type="button" className={childChoice === 'add' ? 'primary' : ''} disabled={!!progress} onClick={() => setChildChoice('add')}>Add all {stranded.length} to the move</button>
+                <button type="button" className={childChoice === 'leave' ? 'primary' : ''} disabled={!!progress} onClick={() => setChildChoice('leave')}>Leave them without parent</button>
+              </div>
+              <div className="tablewrap">
+                <table>
+                  <thead><tr><th>Ticket</th><th>Parent being moved</th></tr></thead>
+                  <tbody>
+                    {stranded.map((i) => (
+                      <tr key={i.key}>
+                        <td><a href={`${site}/browse/${i.key}`} target="_blank" rel="noreferrer">{i.key}</a> {i.fields.summary}</td>
+                        <td><a href={`${site}/browse/${i.fields.parent!.key}`} target="_blank" rel="noreferrer">{i.fields.parent!.key}</a> {i.fields.parent!.fields.summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {childChoice === null && <p className="muted small">Choose one to enable the move.</p>}
+            </div>
+          )}
 
           {orphans.length > 0 && (
             <div className="orphans">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue } from './api'
-import { defaultMap, planMove, runMove } from './move'
+import { defaultMap, planMove, runMove, strandedChildren } from './move'
 
 const st = (id: string, name: string) => ({ id, name, statusCategory: { key: 'new' as const, name: 'To Do', colorName: 'x' } })
 type Opt = { type?: [string, string]; status?: [string, string]; parent?: [string, string]; subtasks?: [string, string][]; project?: string }
@@ -101,5 +101,16 @@ describe('runMove', () => {
     const r = await runMove([[payload('a')], [payload('b')]], { submit: async () => { submits++; throw new Error('400 bad mapping') }, poll: async () => ({ status: 'COMPLETE' }), sleep: async () => {} }, () => {})
     expect(submits).toBe(1)
     expect(r.errors).toEqual(['400 bad mapping'])
+  })
+})
+
+describe('strandedChildren', () => {
+  it('finds unselected children of moving parents that would stay behind', () => {
+    const epic = issue('OLD-1', '1', { type: ['e', 'Epic'] })
+    const picked = issue('OLD-2', '2', { parent: ['1', 'OLD-1'] })
+    const left = issue('OLD-3', '3', { parent: ['1', 'OLD-1'] })
+    const moved = issue('NEW-4', '4', { parent: ['1', 'OLD-1'] })
+    const sub = issue('OLD-5', '5', { type: ['sub', 'Subtask'], parent: ['1', 'OLD-1'] })
+    expect(strandedChildren([epic, picked], [picked, left, moved, sub], 'NEW').map((i) => i.key)).toEqual(['OLD-3'])
   })
 })
