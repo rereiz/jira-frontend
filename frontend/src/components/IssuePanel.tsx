@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
 import { copyText } from '../prompt'
 import EditIssue from './EditIssue'
-import { AssigneeSelect, CommentBox, LabelEditor, TransitionSelect } from './QuickActions'
+import { AssigneeSelect, CommentBox, LabelEditor, SprintSelect, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
 import TimeTracking from './TimeTracking'
 
@@ -52,7 +52,7 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
         <dt>Reporter</dt><dd>{f.reporter?.displayName}</dd>
         <dt>Priority</dt><dd>{f.priority?.name}</dd>
         {f.parent && <><dt>Parent</dt><dd><button type="button" className="link inline" onClick={() => onOpen(f.parent!.key)}>{f.parent.key}</button> {f.parent.fields.summary}</dd></>}
-        {sprints.length > 0 && <><dt>Sprint</dt><dd>{sprints.map((s) => s.name).join(', ')}</dd></>}
+        {sprintField ? <><dt>Sprint</dt><dd><SprintSelect issue={issue.data} sprintField={sprintField} /></dd></> : sprints.length > 0 && <><dt>Sprint</dt><dd>{sprints.map((s) => s.name).join(', ')}</dd></>}
         <dt>Labels</dt><dd><LabelEditor issue={issue.data} meta={meta} /></dd>
         <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
         <dt>Updated</dt><dd title={new Date(f.updated).toLocaleString()}>{ago(f.updated)} ago</dd>

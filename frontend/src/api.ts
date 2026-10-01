@@ -41,7 +41,7 @@ export const jira = <T>(path: string, init?: RequestInit) => request<T>(`/api/ji
 export type Named = { id: string; name: string; iconUrl?: string }
 export type User = { accountId: string; displayName: string; avatarUrls?: Record<string, string>; active?: boolean; accountType?: string }
 export type Status = Named & { statusCategory: { key: 'new' | 'indeterminate' | 'done'; name: string; colorName: string } }
-export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; goal?: string; startDate?: string; endDate?: string; completeDate?: string }
+export type Sprint = { id: number; name: string; state: 'active' | 'closed' | 'future'; boardId: number; originBoardId?: number; goal?: string; startDate?: string; endDate?: string; completeDate?: string }
 /** `scope` is set for fields that belong to one team-managed project. */
 export type Field = { id: string; name: string; schema?: { type: string; custom?: string }; scope?: { type: string; project?: { id: string } } }
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchTransitions, setAssignee, splitActive, type Issue, type Meta } from '../api'
+import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchBoards, fetchBoardSprints, fetchTransitions, setAssignee, splitActive, updateIssue, type Issue, type Meta, type Sprint } from '../api'
 import { textToAdf } from '../adf'
 import { refreshAfterEdit } from '../refresh'
 import { labelStyle } from './ResultList'
@@ -113,5 +113,39 @@ export function CommentBox({ issue }: { issue: Issue }) {
         {post.error && <span className="error">{String(post.error)}</span>}
       </div>
     </div>
+  )
+}
+
+/** Moves the issue to an active or future sprint of its project's board, or out of sprints (backlog).
+ *  Closed sprints it was in are listed beside the picker. Subtasks follow their parent's sprint. */
+export function SprintSelect({ issue, sprintField }: { issue: Issue; sprintField: string }) {
+  const sprints = (issue.fields[sprintField] as Sprint[] | null) ?? []
+  const open = sprints.filter((s) => s.state !== 'closed')
+  const closed = sprints.filter((s) => s.state === 'closed')
+  const boards = useQuery({ queryKey: ['boards'], queryFn: fetchBoards, staleTime: 30 * 60_000 })
+  // The project's own scrum board first; otherwise the board of a sprint the issue is in.
+  const boardId = boards.data?.find((b) => b.location?.projectKey === issue.fields.project.key && b.type === 'scrum')?.id ?? sprints.at(-1)?.boardId
+  const options = useQuery({ queryKey: ['boardSprints', boardId], queryFn: () => fetchBoardSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
+  const move = useEdit(issue.key, (id: string) => updateIssue(issue.key, { fields: { [sprintField]: id ? Number(id) : null } }))
+  const current = String(open.find((s) => s.state === 'active')?.id ?? open[0]?.id ?? '')
+  const list = [...(options.data ?? [])]
+  for (const s of open) if (!list.some((x) => x.id === s.id)) list.push(s)
+  // Sprints from different boards can share a name; tell them apart by the board they were made on.
+  const label = (s: Sprint) => {
+    if (list.filter((x) => x.name === s.name).length < 2) return s.name
+    const board = boards.data?.find((b) => b.id === (s.originBoardId ?? s.boardId))
+    return `${s.name} · ${board?.name ?? `#${s.id}`}`
+  }
+
+  if (issue.fields.issuetype.subtask) return <span>{sprints.map((s) => s.name).join(', ') || '—'} <span className="muted">(follows its parent)</span></span>
+  return (
+    <span className="action">
+      <select value={current} disabled={move.isPending || (!options.data && !!boardId)} onChange={(e) => move.mutate(e.target.value)}>
+        <option value="">{move.isPending ? 'Moving…' : 'Backlog (no sprint)'}</option>
+        {list.map((s) => <option key={s.id} value={String(s.id)}>{label(s)}{s.state === 'active' ? ' (active)' : ''}</option>)}
+      </select>
+      {closed.length > 0 && <span className="muted small" title={closed.map((s) => s.name).join(', ')}>was in {closed.length === 1 ? closed[0].name : `${closed.length} earlier sprints`}</span>}
+      {(move.error || options.error) && <span className="error">{String(move.error ?? options.error)}</span>}
+    </span>
   )
 }
