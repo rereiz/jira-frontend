@@ -25,7 +25,9 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
   // What is being moved: standard issues' types, and statuses of those issues and their subtasks.
   const movable = issues.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target)
   const sourceTypes = [...new Map(movable.map((i) => [i.fields.issuetype.id, i.fields.issuetype])).values()]
-  const sourceStatuses = [...new Map(movable.flatMap((i) => [i.fields.status, ...(i.fields.subtasks ?? []).map((s) => s.fields.status)]).map((s) => [s.id, s] as [string, Status])).values()]
+  // Selected subtasks whose parent is already in the target move on their own, so their statuses count too.
+  const leftSubs = issues.filter((i) => i.fields.issuetype.subtask && !!target && i.fields.parent?.key.startsWith(`${target}-`))
+  const sourceStatuses = [...new Map([...movable, ...leftSubs].flatMap((i) => [i.fields.status, ...(i.fields.subtasks ?? []).map((s) => s.fields.status)]).map((s) => [s.id, s] as [string, Status])).values()]
 
   // Name matches as defaults whenever the target changes.
   useEffect(() => {
@@ -42,7 +44,8 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
   const usage = useQuery({ queryKey: ['fieldUsage', keys, scoped.map((f) => f.id)], queryFn: () => fieldUsage(keys, scoped.map((f) => f.id)), enabled: !!target && scoped.length > 0, staleTime: 60_000 })
   const lost = scoped.filter((f) => usage.data?.[f.id]).map((f) => `${f.name} (${usage.data![f.id]})`)
 
-  const plan = target ? planMove({ issues, target, typeMap, statusMap, notify }) : null
+  const subtaskType = (targetTypes.data ?? []).find((t) => t.subtask)?.id ?? ''
+  const plan = target ? planMove({ issues, target, typeMap, statusMap, subtaskType, notify }) : null
   const ready = !!plan && plan.phases.length > 0 && !progress
   const orphans = plan ? issues.filter((i) => plan.droppedParent.includes(i.key)) : []
   const name = (id: string, list: { id: string; name: string }[]) => list.find((x) => x.id === id)?.name ?? id
@@ -107,7 +110,7 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
             {usage.error && <li className="warn">Couldn't check for {sourceProjects.join(', ')}-only fields whose values would be lost: {String(usage.error)}</li>}
             {lost.length > 0 && <li className="warn">These fields exist only in {sourceProjects.join(', ')}, so their values are lost: {lost.join(', ')}.</li>}
             {(plan.missing.types.length > 0 || plan.missing.statuses.length > 0) && (
-              <li className="warn">Choose a target for {[...plan.missing.types.map((t) => name(t, sourceTypes)), ...plan.missing.statuses.map((s) => name(s, sourceStatuses))].join(', ')}.</li>
+              <li className="warn">Choose a target for {[...plan.missing.types.map((t) => (t === 'subtask' ? `subtasks (${target} has no subtask type)` : name(t, sourceTypes))), ...plan.missing.statuses.map((s) => name(s, sourceStatuses))].join(', ')}.</li>
             )}
           </ul>
 

@@ -1,6 +1,13 @@
 /** Plans a Jira bulk move (POST bulk/issues/move) of selected issues into another project.
  *  Parents move before their children so the parent link can be kept: a child's request names its
- *  parent by id, which survives the parent's move. Subtasks ride along with their parent. */
+ *  parent by id, which survives the parent's move. Subtasks travel in their parent's request
+ *  under a target key without a parent ("<project>,<subtask type>"), so they keep the parent they have.
+ *  What Jira told us along the way:
+ *  - "All the subtasks of issue X needs to have a valid mapping": a parent can't move without them.
+ *  - "You can't choose issue N as the parent of the subtasks": naming a parent that is not yet in the
+ *    target project fails, so the subtask key must not name one while the parent moves too.
+ *  - "You must provide a target status mapping … for target group <project>:<subtask type>": letting
+ *    Jira infer subtasks (inferSubtaskTypeDefault) leaves no way to map their statuses. */
 import type { Issue } from './api'
 
 type Named = { id: string; name: string }
@@ -10,7 +17,10 @@ export type MoveMapping = {
   inferClassificationDefaults: true
   inferFieldDefaults: true // keep existing field values
   inferStatusDefaults: false // we always say where each status goes
-  inferSubtaskTypeDefault: true // subtasks follow their parent with the target's subtask type
+  // false: subtasks get their own requests once their parent has moved. With true, Jira forms an implicit
+  // subtask group that then needs a status mapping we may not give ("You must provide a target status
+  // mapping … for target group QBD:<subtask type>").
+  inferSubtaskTypeDefault: false
   targetStatus: { statuses: Record<string, string[]> }[]
 }
 export type MovePayload = { sendBulkNotification: boolean; targetToSourcesMapping: Record<string, MoveMapping> }
@@ -38,28 +48,40 @@ type Input = {
   target: string // project key
   typeMap: Record<string, string> // source issue type id → target issue type id
   statusMap: Record<string, string> // source status id → target status id
+  subtaskType: string // target subtask issue type id
   notify: boolean
   limit?: number // issues per request, subtasks included (Jira allows 1000)
 }
 
-export function planMove({ issues, target, typeMap, statusMap, notify, limit = 500 }: Input): MovePlan {
+export function planMove({ issues, target, typeMap, statusMap, subtaskType, notify, limit = 500 }: Input): MovePlan {
   const skipped: MovePlan['skipped'] = [], droppedParent: string[] = []
   const selected = new Set(issues.map((i) => i.key))
+  // Selected subtasks whose parent is already in the target (e.g. left behind by an interrupted move) go on
+  // their own afterwards, one request per parent; other subtasks travel with their parent.
+  const subJobs = new Map<string, { key: string; status: string }[]>()
+  const addSubs = (parentId: string, subs: { key: string; status: string }[]) => {
+    const list = subJobs.get(parentId) ?? []
+    for (const s of subs) if (!list.some((x) => x.key === s.key)) list.push(s)
+    if (list.length) subJobs.set(parentId, list)
+  }
   const movable = issues.filter((i) => {
     if (i.fields.project.key === target) { skipped.push({ key: i.key, reason: `already in ${target}` }); return false }
     if (i.fields.issuetype.subtask) {
-      skipped.push({ key: i.key, reason: i.fields.parent && selected.has(i.fields.parent.key) ? 'moves with its parent' : 'subtask: select its parent to move it' })
+      const p = i.fields.parent
+      if (p?.key.startsWith(`${target}-`)) addSubs(p.id, [{ key: i.key, status: i.fields.status.id }])
+      else skipped.push({ key: i.key, reason: p && selected.has(p.key) ? 'moves with its parent' : 'subtask: select its parent to move it' })
       return false
     }
     return true
   })
-  const statusesOf = (i: Issue) => [i.fields.status.id, ...(i.fields.subtasks ?? []).map((s) => s.fields.status.id)]
+  const subsOf = (i: Issue) => (i.fields.subtasks ?? []).map((s) => ({ key: s.key, status: s.fields.status.id }))
+  const subs = [...[...subJobs.values()].flat(), ...movable.flatMap(subsOf)]
   const missing = {
-    types: [...new Set(movable.map((i) => i.fields.issuetype.id))].filter((t) => !typeMap[t]),
-    statuses: [...new Set(movable.flatMap(statusesOf))].filter((s) => !statusMap[s]),
+    types: [...new Set(movable.map((i) => i.fields.issuetype.id))].filter((t) => !typeMap[t])
+      .concat(!subtaskType && subs.length ? ['subtask'] : []),
+    statuses: [...new Set([...movable.map((i) => i.fields.status.id), ...subs.map((s) => s.status)])].filter((s) => !statusMap[s]),
   }
-  const size = (i: Issue) => 1 + (i.fields.subtasks?.length ?? 0)
-  const moving = movable.reduce((n, i) => n + size(i), 0)
+  const moving = movable.length + subs.length
   // A parent is kept when it moves too or is already in the target project.
   const byKey = new Map(movable.map((i) => [i.key, i]))
   const keepsParent = (i: Issue) => !!i.fields.parent && (byKey.has(i.fields.parent.key) || i.fields.parent.key.startsWith(`${target}-`))
@@ -85,30 +107,42 @@ export function planMove({ issues, target, typeMap, statusMap, notify, limit = 5
     phase.set(key, [...(phase.get(key) ?? []), i])
   }
 
-  const mapping = (list: Issue[]): MoveMapping => {
+  const mapping = (keys: string[], statusIds: string[]): MoveMapping => {
     const statuses: Record<string, string[]> = {}
-    for (const s of new Set(list.flatMap(statusesOf))) (statuses[statusMap[s]] ??= []).push(s)
+    for (const s of new Set(statusIds)) (statuses[statusMap[s]] ??= []).push(s)
     return {
-      issueIdsOrKeys: list.map((i) => i.key),
-      inferClassificationDefaults: true, inferFieldDefaults: true, inferStatusDefaults: false, inferSubtaskTypeDefault: true,
+      issueIdsOrKeys: keys,
+      inferClassificationDefaults: true, inferFieldDefaults: true, inferStatusDefaults: false, inferSubtaskTypeDefault: false,
       targetStatus: [{ statuses }],
     }
   }
-  // One mapping per request: Jira rejects a request with more than one target project, type and parent
+  // One target per request: Jira rejects a request with more than one target project, type and parent
   // ("You can only move issues to a single target project, issue type, and parent issue").
-  // A mapping larger than `limit` issues is split over several requests.
-  const phases = groups.filter(Boolean).map((phase) => {
+  // A target with more than `limit` issues is split over several requests.
+  // Subtasks don't count as a second target. A target with more than `limit` issues (subtasks included)
+  // is split over several requests.
+  const subKey = `${target},${subtaskType}`
+  const request = (key: string, list: Issue[]): MovePayload => {
+    const m: Record<string, MoveMapping> = { [key]: mapping(list.map((i) => i.key), list.map((i) => i.fields.status.id)) }
+    const s = list.flatMap(subsOf)
+    if (s.length) m[subKey] = mapping(s.map((x) => x.key), s.map((x) => x.status))
+    return { sendBulkNotification: notify, targetToSourcesMapping: m }
+  }
+  const size = (i: Issue) => 1 + (i.fields.subtasks?.length ?? 0)
+  const phases = groups.filter(Boolean).map((phase) => [...phase].flatMap(([key, list]) => {
     const out: MovePayload[] = []
-    for (const [key, list] of phase) {
-      for (let start = 0; start < list.length;) {
-        let end = start, n = 0
-        while (end < list.length && (n + size(list[end]) <= limit || end === start)) n += size(list[end++])
-        out.push({ sendBulkNotification: notify, targetToSourcesMapping: { [key]: mapping(list.slice(start, end)) } })
-        start = end
-      }
+    for (let start = 0; start < list.length;) {
+      let end = start, n = 0
+      while (end < list.length && (n + size(list[end]) <= limit || end === start)) n += size(list[end++])
+      out.push(request(key, list.slice(start, end)))
+      start = end
     }
     return out
-  })
+  }))
+  if (subJobs.size) phases.push([...subJobs].map(([parentId, list]) => ({
+    sendBulkNotification: notify,
+    targetToSourcesMapping: { [`${subKey},${parentId}`]: mapping(list.map((x) => x.key), list.map((x) => x.status)) },
+  })))
   return { phases, skipped, droppedParent, moving, missing }
 }
 

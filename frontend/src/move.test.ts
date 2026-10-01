@@ -24,19 +24,22 @@ describe('defaultMap', () => {
 })
 
 describe('planMove', () => {
-  const base = { target: 'NEW', typeMap: { s: 'T-STORY', e: 'T-EPIC' }, statusMap: { todo: 'T-TODO', ip: 'T-IP' }, notify: false }
+  const base = { target: 'NEW', typeMap: { s: 'T-STORY', e: 'T-EPIC' }, statusMap: { todo: 'T-TODO', ip: 'T-IP' }, subtaskType: 'T-SUB', notify: false }
+  const m = (keys: string[], statuses: Record<string, string[]>) =>
+    ({ issueIdsOrKeys: keys, inferClassificationDefaults: true, inferFieldDefaults: true, inferStatusDefaults: false, inferSubtaskTypeDefault: false, targetStatus: [{ statuses }] })
 
-  it('moves epics first, then children with the epic as parent; subtasks ride along with their parent', () => {
+  it('moves epics first, then children with the epic as parent; subtasks travel with their parent without naming it', () => {
     const epic = issue('OLD-1', '101', { type: ['e', 'Epic'] })
     const story = issue('OLD-2', '102', { parent: ['101', 'OLD-1'], subtasks: [['103', 'OLD-3']] })
     const sub = issue('OLD-3', '103', { type: ['sub', 'Subtask'], status: ['ip', 'In Progress'], parent: ['102', 'OLD-2'] })
     const plan = planMove({ ...base, issues: [story, sub, epic] })
     expect(plan.phases).toEqual([
+      [{ sendBulkNotification: false, targetToSourcesMapping: { 'NEW,T-EPIC': m(['OLD-1'], { 'T-TODO': ['todo'] }) } }],
       [{ sendBulkNotification: false, targetToSourcesMapping: {
-        'NEW,T-EPIC': { issueIdsOrKeys: ['OLD-1'], inferClassificationDefaults: true, inferFieldDefaults: true, inferStatusDefaults: false, inferSubtaskTypeDefault: true, targetStatus: [{ statuses: { 'T-TODO': ['todo'] } }] },
-      } }],
-      [{ sendBulkNotification: false, targetToSourcesMapping: {
-        'NEW,T-STORY,101': { issueIdsOrKeys: ['OLD-2'], inferClassificationDefaults: true, inferFieldDefaults: true, inferStatusDefaults: false, inferSubtaskTypeDefault: true, targetStatus: [{ statuses: { 'T-TODO': ['todo'], 'T-IP': ['ip'] } }] },
+        'NEW,T-STORY,101': m(['OLD-2'], { 'T-TODO': ['todo'] }),
+        // Jira wants every subtask of a moving parent in the same request, and refuses a parent that isn't
+        // in the target yet, so the subtask key names none and they keep the one they have
+        'NEW,T-SUB': m(['OLD-3'], { 'T-IP': ['ip'] }),
       } }],
     ])
     expect(plan.skipped).toEqual([{ key: 'OLD-3', reason: 'moves with its parent' }])
@@ -59,7 +62,17 @@ describe('planMove', () => {
   it('splits large moves into requests of at most `limit` issues, counting subtasks', () => {
     const many = Array.from({ length: 5 }, (_, i) => issue(`OLD-${i + 10}`, `${i + 10}`, { subtasks: [[`s${i}`, `OLD-S${i}`]] }))
     const plan = planMove({ ...base, issues: many, limit: 4 })
-    expect(plan.phases[0].map((p) => Object.values(p.targetToSourcesMapping).map((m) => m.issueIdsOrKeys))).toEqual([[['OLD-10', 'OLD-11']], [['OLD-12', 'OLD-13']], [['OLD-14']]])
+    expect(plan.phases[0].map((p) => p.targetToSourcesMapping['NEW,T-STORY'].issueIdsOrKeys)).toEqual([['OLD-10', 'OLD-11'], ['OLD-12', 'OLD-13'], ['OLD-14']])
+    expect(plan.phases[0].map((p) => p.targetToSourcesMapping['NEW,T-SUB'].issueIdsOrKeys)).toEqual([['OLD-S0', 'OLD-S1'], ['OLD-S2', 'OLD-S3'], ['OLD-S4']])
+    expect(plan.phases).toHaveLength(1)
+    expect(plan.moving).toBe(10)
+  })
+
+  it('moves a selected subtask on its own when its parent is already in the target project', () => {
+    const left = issue('OLD-8', '108', { type: ['sub', 'Subtask'], parent: ['950', 'NEW-50'] })
+    const plan = planMove({ ...base, issues: [left] })
+    expect(plan.phases).toEqual([[{ sendBulkNotification: false, targetToSourcesMapping: { 'NEW,T-SUB,950': m(['OLD-8'], { 'T-TODO': ['todo'] }) } }]])
+    expect(plan.skipped).toEqual([])
   })
 
   it('reports source types or statuses that still need a target', () => {
