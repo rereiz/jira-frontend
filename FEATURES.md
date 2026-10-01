@@ -5,6 +5,7 @@
   project, status or status category, issue type, epic, sprint (active / future / named / none),
   labels (any / all), text, updated within N days, unresolved only, sort field and direction.
   Filtering on an epic lists the epic itself too, even when the other filters would leave it out.
+  With labels chosen, the Epic filter only offers epics carrying them (or none of them, with "is not").
 - **Project-aware options**: statuses and types come from the selected projects' workflows, epics
   from those projects, labels present in the results are listed first, and the assignee list shows
   people active in the project first (suspended and deactivated accounts are hidden).
@@ -17,6 +18,7 @@
 - **Nesting**: a ticket whose parent is also listed (in the same group) sits indented under it,
   at any depth, e.g. epic → story → subtask. The ▾ / ▸ toggle on a parent hides or shows
   everything nested below it; `j` / `k` skip hidden rows.
+- **Epic progress**: epics show a `⤷ done/total` badge for their child issues, like stories do for subtasks.
 - **Drag to re-rank** when sorted by rank; epic groups can be re-ranked too.
 - **Keyboard**: `j`/`k` move, `Enter` open, `x` select, `c` copy prompt, `o` open in Jira,
   `n` new issue, `/` focus text search, `Esc` close, `?` shows this list in the app.

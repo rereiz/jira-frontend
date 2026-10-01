@@ -12,6 +12,7 @@ export function refreshAfterEdit(qc: QueryClient, keys: string | string[]): Prom
     ...ks.map((k) => qc.invalidateQueries({ queryKey: ['issue', k] })),
     qc.invalidateQueries({ queryKey: ['search'] }),
     qc.invalidateQueries({ queryKey: ['boardIssues'] }),
+    qc.invalidateQueries({ queryKey: ['childCounts'] }),
   ])
   for (const ms of LAG_DELAYS_MS) setTimeout(run, ms)
   return run()

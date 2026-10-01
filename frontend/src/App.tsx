@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { approximateCount, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
+import { approximateCount, fetchChildren, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
 import Board, { type BoardQuick } from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
@@ -11,6 +11,7 @@ import ResultList, { GROUP_LABELS, currentSprint, groupIssues, visibleIssues, ty
 import { countJql, defaultFilter, labelVariants, toJql, type FilterState } from './jql'
 import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
 import { loadCardColors, saveCardColors, type CardColor } from './cardcolor'
+import { countChildren } from './epiclist'
 import CardColors from './components/CardColors'
 import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
 
@@ -82,6 +83,9 @@ export default function App() {
     queryFn: () => fetchRankOrder(parentKeys),
     enabled: groupBy === 'epic' && parentKeys.length > 0,
   })
+  // Child counts for the epics in the list (Jira doesn't include an epic's children in search results).
+  const epicKeys = useMemo(() => issues.filter((i) => i.fields.issuetype.hierarchyLevel === 1).map((i) => i.key).sort(), [issues])
+  const childCounts = useQuery({ queryKey: ['childCounts', epicKeys], queryFn: async () => countChildren(await fetchChildren(epicKeys)), enabled: epicKeys.length > 0, staleTime: 30_000 })
   const groups = useMemo(() => groupIssues(issues, groupBy, sprintField, epicOrder.data), [issues, groupBy, sprintField, epicOrder.data])
   const canRank = /ORDER BY\s+Rank\s+ASC$/i.test(jql)
   const rank = useMutation({
@@ -261,6 +265,7 @@ export default function App() {
           onToggle={toggleChecked}
           onToggleAll={toggleAll}
           collapsedParents={collapsedParents}
+          childCounts={childCounts.data}
           onToggleParent={toggleParent}
         />
         {results.hasNextPage && (

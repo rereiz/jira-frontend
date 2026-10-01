@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Issue, RankPlan, Sprint } from '../api'
+import type { ChildCount } from '../epiclist'
 import { copyText } from '../prompt'
 
 export type GroupBy = 'none' | 'status' | 'sprint' | 'epic'
@@ -110,6 +111,16 @@ export function SubtaskBadge({ issue }: { issue: Issue }) {
   )
 }
 
+/** "done/total" badge for an epic's children, like the subtask badge; nothing until counted or when empty. */
+export function ChildBadge({ count }: { count?: ChildCount }) {
+  if (!count?.total) return null
+  return (
+    <span className={count.done === count.total ? 'subs done' : 'subs'} title={`${count.done} of ${count.total} child issues done`}>
+      ⤷ {count.done}/{count.total}
+    </span>
+  )
+}
+
 /** Stable hue (one of 12) for a label name, case-insensitive so "SRE" and "sre" match. Read by `.label` via `--h`. */
 export function labelHue(name: string): number {
   let h = 0
@@ -144,11 +155,13 @@ type Props = {
   /** Parents whose nested children are hidden. */
   collapsedParents: Set<string>
   onToggleParent: (key: string) => void
+  /** Done / total children of the epics in the list. */
+  childCounts?: Map<string, ChildCount>
 }
 
 type Drag = { kind: 'issue' | 'epic'; key: string; group: string }
 
-export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, promptFor, selected, onToggle, onToggleAll, collapsedParents, onToggleParent }: Props) {
+export default function ResultList({ groups, selectedKey, onSelect, sprintField, site, canRank, onRank, promptFor, selected, onToggle, onToggleAll, collapsedParents, onToggleParent, childCounts }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -248,7 +261,7 @@ export default function ResultList({ groups, selectedKey, onSelect, sprintField,
                     <button type="button" className="twisty" title={shut ? `Show ${kids} nested` : `Hide ${kids} nested`}
                       onClick={(e) => { e.stopPropagation(); onToggleParent(i.key) }}>{shut ? '▸' : '▾'}</button>
                   )}
-                  {f.summary}{shut && <span className="muted"> · {kids} hidden</span>}{f.parent && depth === 0 && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} />
+                  {f.summary}{shut && <span className="muted"> · {kids} hidden</span>}{f.parent && depth === 0 && <span className="parent"> · {f.parent.fields.summary}</span>} <SubtaskBadge issue={i} /><ChildBadge count={childCounts?.get(i.key)} />
                 </td>
                 <td><span className={`status ${f.status.statusCategory.key}`}>{f.status.name}</span></td>
                 <td>{f.assignee ? <span className="avatar" title={f.assignee.displayName}>{initials(f.assignee.displayName)}</span> : <span className="muted">—</span>}</td>

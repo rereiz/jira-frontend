@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type RefObject } from 'react'
 import { assignableUsers, fetchActiveAssignees, fetchProjectStatuses, splitActive, type Issue, type Meta, type Sprint } from '../api'
 import { CATEGORY_NAMES, defaultFilter, type FilterState, type NegatableFilter, type OrderField, type StatusCategory } from '../jql'
+import { epicsForLabels } from '../epiclist'
 import type { SavedView } from '../views'
 import MultiSelect, { type Option } from './MultiSelect'
 
@@ -134,7 +135,8 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
   )
   const epicOptions: Option[] = [
     { value: 'none', label: 'No epic', group: 'Special' },
-    ...epics.map((e) => ({ value: e.key, label: `${e.key} · ${e.fields.summary}`, group: 'Epics' })),
+    // Narrowed to epics carrying the chosen labels (or none of them with "is not"); chosen epics stay.
+    ...epicsForLabels(epics, filter.labels, filter.labelsMode, negate.includes('labels'), filter.epics).map((e) => ({ value: e.key, label: `${e.key} · ${e.fields.summary}`, group: filter.labels.length ? 'Epics with these labels' : 'Epics' })),
     ...filter.epics.filter((k) => k !== 'none' && !epics.some((e) => e.key === k)).map((k) => ({ value: k, label: k, group: 'Epics' })),
   ]
 

@@ -67,7 +67,7 @@ export type IssueFields = {
   assignee: User | null
   reporter: User | null
   priority: Named | null
-  issuetype: Named & { subtask: boolean }
+  issuetype: Named & { subtask: boolean; hierarchyLevel?: number } // 1 = epic level
   labels: string[]
   updated: string
   created: string
