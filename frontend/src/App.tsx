@@ -225,6 +225,8 @@ export default function App() {
         textRef={textRef}
       />
       <main>
+        {/* Toolbar and bulk bar stay pinned at the top while the list scrolls. */}
+        <div className="listhead">
         <div className="toolbar">
           <span className="count">
             {results.isFetching && !results.isFetchingNextPage ? 'Searching…' : <><strong>{issues.length}</strong> loaded</>}
@@ -242,9 +244,10 @@ export default function App() {
             </button>
           )}
         </div>
+        {checkedIssues.length > 0 && <BulkBar issues={checkedIssues} meta={meta.data} site={site} onClear={() => setChecked(new Set())} onDeselect={(keys) => setChecked((prev) => new Set([...prev].filter((k) => !keys.includes(k))))} />}
+        </div>
         {results.error && <p className="error">{String(results.error)}</p>}
         {rank.error && <p className="error">Re-rank failed: {String(rank.error)}</p>}
-        {checkedIssues.length > 0 && <BulkBar issues={checkedIssues} meta={meta.data} site={site} onClear={() => setChecked(new Set())} onDeselect={(keys) => setChecked((prev) => new Set([...prev].filter((k) => !keys.includes(k))))} />}
         <ResultList
           groups={groups}
           selectedKey={selectedKey}
