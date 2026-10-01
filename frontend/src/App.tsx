@@ -107,6 +107,10 @@ export default function App() {
     if (seen && seen !== boardId) { setBoardId(seen); localStorage.setItem('jira-front.boardId', String(seen)) }
   }, [issues, sprintField, boardId])
   const sprints = useQuery({ queryKey: ['sprints', boardId], queryFn: () => fetchSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
+  // The board picked in the Board and Reports views is the user's choice, kept apart from the list's
+  // automatic one above, which would otherwise switch it back to whatever board the listed sprints belong to.
+  const [viewBoardId, setViewBoardId] = useState<number | undefined>(() => Number(localStorage.getItem('jira-front.viewBoardId') ?? localStorage.getItem('jira-front.boardId')) || undefined)
+  const chooseBoard = (id: number) => { setViewBoardId(id); localStorage.setItem('jira-front.viewBoardId', String(id)) }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -180,15 +184,15 @@ export default function App() {
       </header>
       {view === 'reports' ? (
         <main>
-          <Reports sprintField={sprintField} boardId={boardId} onBoardChange={(id) => { setBoardId(id); localStorage.setItem('jira-front.boardId', String(id)) }} />
+          <Reports sprintField={sprintField} boardId={viewBoardId} onBoardChange={chooseBoard} />
         </main>
       ) : view === 'board' ? (
         <main>
           <Board
             meta={meta.data}
             sprintField={sprintField}
-            boardId={boardId}
-            onBoardChange={(id) => { setBoardId(id); localStorage.setItem('jira-front.boardId', String(id)) }}
+            boardId={viewBoardId}
+            onBoardChange={chooseBoard}
             selectedKey={selectedKey}
             onSelect={setSelectedKey}
             promptFor={promptFor}
