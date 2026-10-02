@@ -25,6 +25,9 @@
 
 ## Issue panel
 - Fields, sprint, parent epic, labels, rendered description and comments (Jira's own HTML).
+- **Relations**: where the ticket sits (epic › story › this), its children (an epic's issues or a
+  ticket's subtasks, with done counts) and its issue links grouped as they read from this ticket
+  ("is blocked by" first, open blockers highlighted). Click any of them to open it in the panel.
 - **Quick edits**: transition status, change or clear assignee ("assign to me"), move to another
   active or future sprint of the project's board or to the backlog, add/remove labels, post a comment (plain text → paragraphs, `- ` bullets, ``` code blocks).
 - **Time**: logged vs estimate with a progress bar, everyone's worklogs, and a log-time form

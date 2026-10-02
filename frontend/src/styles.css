@@ -239,10 +239,17 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .rich table { border-collapse: collapse; }
 .rich td, .rich th { border: 1px solid var(--line); padding: 3px 6px; }
 .link.inline { padding: 0; font: inherit; }
-.subtasks { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.subtasks li { display: flex; gap: 8px; align-items: center; }
-.subtasks li .sum { flex: 1; }
-.subtasks li.done .sum { color: var(--muted); text-decoration: line-through; }
+.relpath { margin: 0 0 10px; line-height: 1.5; }
+.relgroup { margin-bottom: 10px; }
+.relgroup h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--fg-strong); text-transform: none; letter-spacing: 0; }
+.relgroup h4::first-letter { text-transform: uppercase; }
+.relgroup h4.warn { color: var(--warn); }
+.rellist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+.rellist li { display: flex; gap: 8px; align-items: center; padding: 2px 4px; border-radius: 4px; }
+.rellist li img { width: 16px; height: 16px; flex: none; }
+.rellist li .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rellist li.done .sum { color: var(--muted); text-decoration: line-through; }
+.rellist li.blocking { background: color-mix(in srgb, var(--warn) 12%, transparent); }
 
 .editlink { display: block; margin: 0 0 10px; padding: 0; }
 .editform { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 16px; }
