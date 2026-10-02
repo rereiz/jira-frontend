@@ -51,12 +51,14 @@ update emails unless "Notify watchers" is ticked (skipping emails needs Jira or 
 **Move to project…** moves the selected issues to another project with Jira's bulk move: issue
 types and statuses are matched by name, anything without a match must be mapped by hand, and the
 dialog lists what changes before you confirm: new keys, a table of tickets whose parent is not
-selected (they would arrive without one), each linked with its parent and with a Deselect button,
-and fields that exist only in a team-managed source project, whose values are lost. Children of a
-moving ticket that are not selected are listed as well, because Jira removes their parent link the
-moment the parent moves: add them to the move or knowingly leave them, and the move waits for that
-choice. Parents move before their children so epic links survive; subtasks move with their parent.
-Large selections are split into requests and progress is shown per request.
+selected (they would arrive without one), each linked with its parent, with buttons to add those
+parents (epics) to the move or deselect the tickets, and fields that exist only in a team-managed
+source project, whose values are lost. Children of a moving ticket that are not selected are
+listed as well, because Jira removes their parent link the moment the parent moves: add them to
+the move or knowingly leave them, and the move waits for that choice. Selected subtasks whose
+parent is not selected are listed with a button to add their parents (each parent brings all its
+subtasks). Parents move before their children so epic links survive; subtasks move with their
+parent. Large selections are split into requests and progress is shown per request.
 
 ## Board view
 - Mirrors any Jira board's own column configuration; sprint boards get a sprint selector and show

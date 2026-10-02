@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { bulkMove, fetchBulkTask, fetchChildren, fetchProjectStatuses, fieldUsage, type Issue, type Meta, type Status } from '../api'
-import { defaultMap, planMove, runMove, strandedChildren, type MoveProgress, type MoveResult } from '../move'
+import { bulkMove, fetchBulkTask, fetchByKeys, fetchChildren, fetchProjectStatuses, fieldUsage, type Issue, type Meta, type Status } from '../api'
+import { defaultMap, planMove, runMove, strandedChildren, subtasksWithoutParent, ticketsWithoutParent, type MoveProgress, type MoveResult } from '../move'
 import { refreshAfterEdit } from '../refresh'
+
+/** `list` plus the extra issues not already in it. */
+const merge = (list: Issue[], extra: Issue[] | undefined) => [...list, ...(extra ?? []).filter((x) => !list.some((i) => i.key === x.key))]
 
 type Props = { issues: Issue[]; meta: Meta; site: string; onDeselect: (keys: string[]) => void; onClose: () => void; onMoved: () => void }
 
@@ -20,15 +23,29 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
   // Unselected children of moving parents lose their parent link the moment the parent moves, so the user
   // must either add them or knowingly leave them before the move can start.
   const [childChoice, setChildChoice] = useState<'add' | 'leave' | null>(null)
+  // Selected subtasks can only move with their parent: offer to add the parents (fetched, they may not be loaded).
+  const [addParents, setAddParents] = useState(false)
+  const lonelySubs = target ? subtasksWithoutParent(issues, target) : []
+  const subParentKeys = [...new Set(lonelySubs.map((i) => i.fields.parent!.key))].sort()
+  const subParents = useQuery({ queryKey: ['moveParents', subParentKeys], queryFn: () => fetchByKeys(subParentKeys), enabled: addParents && subParentKeys.length > 0, staleTime: 60_000 })
+  const withSubParents = addParents ? merge(issues, subParents.data) : issues
+  // The same for tickets in an epic (or under any parent) whose parent is not selected.
+  const [addEpics, setAddEpics] = useState(false)
+  const lonelyTickets = target ? ticketsWithoutParent(withSubParents, target) : []
+  const epicKeys = [...new Set(lonelyTickets.map((i) => i.fields.parent!.key))].sort()
+  const epicParents = useQuery({ queryKey: ['moveParents', epicKeys], queryFn: () => fetchByKeys(epicKeys), enabled: addEpics && epicKeys.length > 0, staleTime: 60_000 })
+  const allEpics = lonelyTickets.every((i) => i.fields.parent!.fields.issuetype.name === 'Epic')
+  const parentWord = (n: number) => (allEpics ? (n === 1 ? 'epic' : 'epics') : (n === 1 ? 'parent' : 'parents'))
+  const base = addEpics ? merge(withSubParents, epicParents.data) : withSubParents
 
   const targetTypes = useQuery({ queryKey: ['projectStatuses', target], queryFn: () => fetchProjectStatuses(target), enabled: !!target })
   const standardTypes = (targetTypes.data ?? []).filter((t) => !t.subtask)
   const targetStatuses = [...new Map(standardTypes.flatMap((t) => t.statuses).map((s) => [s.id, s])).values()]
 
-  const parentKeys = issues.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target).map((i) => i.key).sort()
+  const parentKeys = base.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target).map((i) => i.key).sort()
   const children = useQuery({ queryKey: ['children', parentKeys], queryFn: () => fetchChildren(parentKeys), enabled: !!target && parentKeys.length > 0, staleTime: 60_000 })
-  const stranded = target ? strandedChildren(issues, children.data ?? [], target) : []
-  const all = childChoice === 'add' ? [...issues, ...stranded] : issues
+  const stranded = target ? strandedChildren(base, children.data ?? [], target) : []
+  const all = childChoice === 'add' ? [...base, ...stranded] : base
 
   // What is being moved: standard issues' types, and statuses of those issues and their subtasks.
   const movable = all.filter((i) => !i.fields.issuetype.subtask && i.fields.project.key !== target)
@@ -50,7 +67,7 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
     setTypeMap((m) => ({ ...defaultMap(sourceTypes, standardTypes), ...m }))
     setStatusMap((m) => ({ ...defaultMap(sourceStatuses, targetStatuses), ...m }))
     setArmed(false)
-  }, [childChoice])
+  }, [childChoice, subParents.data, epicParents.data])
 
   // Fields that exist only in a team-managed source project lose their values on the move.
   const sourceIds = new Set(meta.projects.filter((p) => sourceProjects.includes(p.key)).map((p) => p.id))
@@ -61,8 +78,9 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
 
   const subtaskType = (targetTypes.data ?? []).find((t) => t.subtask)?.id ?? ''
   const plan = target ? planMove({ issues: all, target, typeMap, statusMap, subtaskType, notify }) : null
-  const childrenDecided = !children.isFetching && (stranded.length === 0 || childChoice !== null)
+  const childrenDecided = !children.isFetching && !subParents.isFetching && !epicParents.isFetching && (stranded.length === 0 || childChoice !== null)
   const ready = !!plan && plan.phases.length > 0 && !progress && childrenDecided
+  const notMoved = plan ? plan.skipped.filter((x) => x.reason !== 'moves with its parent') : []
   const orphans = plan ? all.filter((i) => plan.droppedParent.includes(i.key)) : []
   const name = (id: string, list: { id: string; name: string }[]) => list.find((x) => x.id === id)?.name ?? id
 
@@ -121,7 +139,8 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
           <ul className="movenotes">
             <li><strong>{plan.moving}</strong> issues will move{plan.moving > movable.length && `, ${plan.moving - movable.length} of them subtasks`}, in {plan.phases.flat().length || '–'} request{plan.phases.flat().length === 1 ? '' : 's'}. Keys change to {target}-…; links to the old keys keep working.</li>
             {plan.phases.length > 1 && <li>Parents move first, then their children, so the links between them are kept.</li>}
-            {plan.skipped.length > 0 && <li>{plan.skipped.length} not moved: {plan.skipped.slice(0, 6).map((s) => `${s.key} (${s.reason})`).join(', ')}{plan.skipped.length > 6 && '…'}</li>}
+            {/* Subtasks travelling with a selected parent do move, so they are not listed as "not moved". */}
+            {notMoved.length > 0 && <li>{notMoved.length} not moved: {notMoved.slice(0, 6).map((s) => `${s.key} (${s.reason})`).join(', ')}{notMoved.length > 6 && '…'}</li>}
             {usage.isLoading && <li className="muted">Checking for {sourceProjects.join(', ')}-only fields…</li>}
             {usage.error && <li className="warn">Couldn't check for {sourceProjects.join(', ')}-only fields whose values would be lost: {String(usage.error)}</li>}
             {lost.length > 0 && <li className="warn">These fields exist only in {sourceProjects.join(', ')}, so their values are lost: {lost.join(', ')}.</li>}
@@ -130,6 +149,34 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
             )}
           </ul>
 
+          {lonelySubs.length > 0 && (
+            <div className="orphans">
+              <div className="orphans-head">
+                <span className={addParents ? 'muted' : 'warn'}>
+                  {lonelySubs.length === 1 ? '1 subtask is' : `${lonelySubs.length} subtasks are`} selected without {subParentKeys.length === 1 ? 'its parent' : 'their parents'}.
+                  A subtask can only move together with its parent{addParents ? '; the parents are added, with all their subtasks.' : ', so these are skipped.'}
+                </span>
+                <span className="grow" />
+                <button type="button" className={addParents ? 'primary' : ''} disabled={!!progress} onClick={() => setAddParents(!addParents)}>
+                  {addParents ? `Added ${subParentKeys.length} parent${subParentKeys.length === 1 ? '' : 's'} ✓` : `Add ${subParentKeys.length} parent${subParentKeys.length === 1 ? '' : 's'} to the move`}
+                </button>
+              </div>
+              <div className="tablewrap">
+                <table>
+                  <thead><tr><th>Subtask</th><th>Parent</th></tr></thead>
+                  <tbody>
+                    {lonelySubs.map((i) => (
+                      <tr key={i.key}>
+                        <td><a href={`${site}/browse/${i.key}`} target="_blank" rel="noreferrer">{i.key}</a> {i.fields.summary}</td>
+                        <td><a href={`${site}/browse/${i.fields.parent!.key}`} target="_blank" rel="noreferrer">{i.fields.parent!.key}</a> {i.fields.parent!.fields.summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {subParents.error && <p className="error">Couldn't load the parents: {String(subParents.error)}</p>}
+            </div>
+          )}
           {children.isFetching && <p className="muted">Checking for children of the selected tickets that are not selected…</p>}
           {children.error && <p className="error">Couldn't check for unselected children: {String(children.error)}</p>}
           {stranded.length > 0 && (
@@ -165,6 +212,9 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
               <div className="orphans-head">
                 <span className="warn">{orphans.length === 1 ? '1 ticket loses its parent' : `${orphans.length} tickets lose their parent`}: the parent is not selected, so it stays behind. Select the parent too, or deselect the ticket.</span>
                 <span className="grow" />
+                {epicKeys.length > 0 && !addEpics && (
+                  <button type="button" className="primary" disabled={!!progress} onClick={() => setAddEpics(true)}>Add {epicKeys.length} {parentWord(epicKeys.length)} to the move</button>
+                )}
                 <button type="button" disabled={!!progress} onClick={() => onDeselect(orphans.map((i) => i.key))}>Deselect all {orphans.length}</button>
               </div>
               <div className="tablewrap">
@@ -183,6 +233,14 @@ export default function MoveDialog({ issues, meta, site, onDeselect, onClose, on
               </div>
             </div>
           )}
+
+          {addEpics && epicKeys.length > 0 && (
+            <p className="muted">
+              Added {epicKeys.length} {parentWord(epicKeys.length)}: {epicKeys.join(', ')}.{' '}
+              <button type="button" className="link inline" disabled={!!progress} onClick={() => setAddEpics(false)}>Undo</button>
+            </p>
+          )}
+          {epicParents.error && <p className="error">Couldn't load the {parentWord(2)}: {String(epicParents.error)}</p>}
 
           <div className="moveactions">
             <label className="check"><input type="checkbox" checked={notify} disabled={!!progress} onChange={(e) => setNotify(e.target.checked)} /> Notify watchers</label>

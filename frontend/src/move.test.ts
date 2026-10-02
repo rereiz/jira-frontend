@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Issue } from './api'
-import { defaultMap, planMove, runMove, strandedChildren } from './move'
+import { defaultMap, planMove, runMove, strandedChildren, subtasksWithoutParent, ticketsWithoutParent } from './move'
 
 const st = (id: string, name: string) => ({ id, name, statusCategory: { key: 'new' as const, name: 'To Do', colorName: 'x' } })
 type Opt = { type?: [string, string]; status?: [string, string]; parent?: [string, string]; subtasks?: [string, string][]; project?: string }
@@ -112,5 +112,28 @@ describe('strandedChildren', () => {
     const moved = issue('NEW-4', '4', { parent: ['1', 'OLD-1'] })
     const sub = issue('OLD-5', '5', { type: ['sub', 'Subtask'], parent: ['1', 'OLD-1'] })
     expect(strandedChildren([epic, picked], [picked, left, moved, sub], 'NEW').map((i) => i.key)).toEqual(['OLD-3'])
+  })
+})
+
+describe('subtasksWithoutParent', () => {
+  it('lists selected subtasks whose parent is neither selected nor already in the target', () => {
+    const story = issue('OLD-1', '1')
+    const withParent = issue('OLD-2', '2', { type: ['sub', 'Subtask'], parent: ['1', 'OLD-1'] })
+    const orphan = issue('OLD-3', '3', { type: ['sub', 'Subtask'], parent: ['9', 'OLD-9'] })
+    const orphan2 = issue('OLD-4', '4', { type: ['sub', 'Subtask'], parent: ['9', 'OLD-9'] })
+    const parentMoved = issue('OLD-5', '5', { type: ['sub', 'Subtask'], parent: ['8', 'NEW-8'] })
+    const r = subtasksWithoutParent([story, withParent, orphan, orphan2, parentMoved], 'NEW')
+    expect(r.map((i) => i.key)).toEqual(['OLD-3', 'OLD-4'])
+  })
+})
+
+describe('ticketsWithoutParent', () => {
+  it('lists selected standard tickets whose parent is neither selected nor already in the target', () => {
+    const epic = issue('OLD-1', '1', { type: ['e', 'Epic'] })
+    const inEpic = issue('OLD-2', '2', { parent: ['1', 'OLD-1'] })
+    const lonely = issue('OLD-3', '3', { parent: ['9', 'OLD-9'] })
+    const epicMoved = issue('OLD-4', '4', { parent: ['8', 'NEW-8'] })
+    const sub = issue('OLD-5', '5', { type: ['sub', 'Subtask'], parent: ['7', 'OLD-7'] })
+    expect(ticketsWithoutParent([epic, inEpic, lonely, epicMoved, sub], 'NEW').map((i) => i.key)).toEqual(['OLD-3'])
   })
 })

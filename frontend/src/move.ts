@@ -186,3 +186,21 @@ export function strandedChildren(selected: Issue[], children: Issue[], target: s
   const picked = new Set(selected.map((i) => i.key))
   return children.filter((c) => !c.fields.issuetype.subtask && !picked.has(c.key) && c.fields.project.key !== target && !!c.fields.parent && moving.has(c.fields.parent.key))
 }
+
+/** Selected subtasks whose parent is not selected and not yet in the target. A subtask can only move with
+ *  its parent, so these are skipped unless their parents are added to the move. */
+export function subtasksWithoutParent(selected: Issue[], target: string): Issue[] {
+  return withoutParent(selected, target).filter((i) => i.fields.issuetype.subtask)
+}
+
+/** Selected standard tickets (e.g. stories in an epic) whose parent is not selected and not yet in the
+ *  target: they arrive without a parent unless the parent is added to the move. */
+export function ticketsWithoutParent(selected: Issue[], target: string): Issue[] {
+  return withoutParent(selected, target).filter((i) => !i.fields.issuetype.subtask)
+}
+
+function withoutParent(selected: Issue[], target: string): Issue[] {
+  const picked = new Set(selected.map((i) => i.key))
+  return selected.filter((i) => i.fields.project.key !== target && !!i.fields.parent
+    && !picked.has(i.fields.parent.key) && !i.fields.parent.key.startsWith(`${target}-`))
+}
