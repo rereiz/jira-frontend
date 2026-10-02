@@ -1,7 +1,7 @@
 /** Text handed to Claude Code when a ticket is dragged out of the app or "Copy prompt" is pressed. */
 
 export const DEFAULT_TEMPLATE =
-  'We need to start work on {key} "{summary}" ({url}). Create a worktree and start planning a solution.'
+  'Go into plan mode. We need to start work on {key} "{summary}" ({url}). Create a worktree and start planning a solution.'
 
 const KEY = 'jira-front.prompt'
 

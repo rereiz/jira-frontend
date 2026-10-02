@@ -5,7 +5,7 @@ describe('renderPrompt', () => {
   const vars = { key: 'ABC-12345', summary: 'Fix the "thing"', url: 'https://x.atlassian.net/browse/ABC-12345' }
   it('fills the default template', () => {
     expect(renderPrompt(DEFAULT_TEMPLATE, vars)).toBe(
-      'We need to start work on ABC-12345 "Fix the "thing"" (https://x.atlassian.net/browse/ABC-12345). Create a worktree and start planning a solution.',
+      'Go into plan mode. We need to start work on ABC-12345 "Fix the "thing"" (https://x.atlassian.net/browse/ABC-12345). Create a worktree and start planning a solution.',
     )
   })
   it('supports repeated and unknown placeholders', () => {
