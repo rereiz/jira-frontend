@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { addWorklog, fetchWorklogs, updateWorklog, type Issue, type TimeTracking as TT, type Worklog } from '../api'
+import { addWorklog, deleteWorklog, fetchWorklogs, updateWorklog, type Issue, type TimeTracking as TT, type Worklog } from '../api'
 import { textToAdf } from '../adf'
 import { adfPlainText, formatSeconds, jiraStarted, parseDuration } from '../worklog'
 import { initials } from './ResultList'
@@ -16,6 +16,14 @@ export default function TimeTracking({ issue, myId }: { issue: Issue; myId: stri
   const [date, setDate] = useState(today)
   const [note, setNote] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null) // row asking "Delete? Yes / No"
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteWorklog(issue.key, id),
+    onSuccess: () => {
+      setDeletingId(null)
+      return Promise.all([qc.invalidateQueries({ queryKey: ['worklogs', issue.key] }), qc.invalidateQueries({ queryKey: ['issue', issue.key] })])
+    },
+  })
   const secs = parseDuration(spent)
   const log = useMutation({
     mutationFn: (secs: number) => {
@@ -56,6 +64,7 @@ export default function TimeTracking({ issue, myId }: { issue: Issue; myId: stri
       </form>
       {log.error && <p className="error">{String(log.error)}</p>}
       {worklogs.error && <p className="error">{String(worklogs.error)}</p>}
+      {remove.error && <p className="error">Couldn't delete: {String(remove.error)}</p>}
       {list.length > 0 && (
         <ul className="worklogs">
           {list.map((w) => editingId === w.id ? (
@@ -66,7 +75,18 @@ export default function TimeTracking({ issue, myId }: { issue: Issue; myId: stri
               <span className="when" title={new Date(w.started).toLocaleString()}>{new Date(w.started).toLocaleDateString()}</span>
               <strong className="dur">{formatSeconds(w.timeSpentSeconds)}</strong>
               <span className="note">{adfPlainText(w.comment)}</span>
-              {w.author.accountId === myId && <button type="button" className="link" title="Edit this worklog" onClick={() => setEditingId(w.id)}>Edit</button>}
+              {w.author.accountId === myId && (deletingId === w.id ? (
+                <span className="confirm">
+                  Delete {formatSeconds(w.timeSpentSeconds)}?
+                  <button type="button" className="link danger" disabled={remove.isPending} onClick={() => remove.mutate(w.id)}>{remove.isPending ? 'Deleting…' : 'Yes'}</button>
+                  <button type="button" className="link" disabled={remove.isPending} onClick={() => setDeletingId(null)}>No</button>
+                </span>
+              ) : (
+                <>
+                  <button type="button" className="link" title="Edit this worklog" onClick={() => setEditingId(w.id)}>Edit</button>
+                  <button type="button" className="link" title="Delete this worklog" onClick={() => { remove.reset(); setDeletingId(w.id) }}>Delete</button>
+                </>
+              ))}
             </li>
           ))}
         </ul>

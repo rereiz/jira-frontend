@@ -31,8 +31,8 @@
 - **Quick edits**: transition status, change or clear assignee ("assign to me"), move to another
   active or future sprint of the project's board or to the backlog, add/remove labels, post a comment (plain text → paragraphs, `- ` bullets, ``` code blocks).
 - **Time**: logged vs estimate with a progress bar, everyone's worklogs, and a log-time form
-  (`1h 30m`, `45m` or hours like `1.5`, any past date, optional note). Your own entries have an
-  Edit link to change duration, date or note in place. These are Jira worklogs,
+  (`1h 30m`, `45m` or hours like `1.5`, any past date, optional note). Your own entries have Edit
+  (duration, date or note, in place) and Delete (confirmed in the row) links. These are Jira worklogs,
   which is where Tempo stores its time, so entries show up in Tempo timesheets.
 - **Edit fields…**: a form built from the issue's edit metadata — summary, description, priority,
   parent, sprint, story points, dates, versions, custom selects, and more. Only changed fields are

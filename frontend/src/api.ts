@@ -163,6 +163,10 @@ export const addWorklog = (key: string, w: { timeSpentSeconds: number; started: 
 export const updateWorklog = (key: string, id: string, w: { timeSpentSeconds: number; started: string; comment?: unknown }) =>
   jira<Worklog>(`rest/api/3/issue/${key}/worklog/${id}?adjustEstimate=auto`, { method: 'PUT', body: JSON.stringify(w) })
 
+/** Deletes a worklog; Jira adds the time back to the remaining estimate. */
+export const deleteWorklog = (key: string, id: string) =>
+  jira<void>(`rest/api/3/issue/${key}/worklog/${id}?adjustEstimate=auto`, { method: 'DELETE' })
+
 /** Open epics in the given projects, by rank, for the bulk parent picker. */
 export async function fetchEpics(projects: string[], maxIssues = 1000): Promise<SearchPage> {
   if (!projects.length) return { issues: [], isLast: true }
