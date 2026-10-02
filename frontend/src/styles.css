@@ -260,6 +260,8 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .editform > label.dirty > span:first-child { color: var(--accent); font-weight: 600; }
 .editform input, .editform select, .editform textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
 .editform textarea { resize: vertical; font-size: 12px; padding: 6px 8px; }
+.editform .estimates { display: flex; gap: 8px; }
+.editform .estimates label { display: flex; gap: 6px; align-items: center; flex: 1; color: var(--muted); font-size: 12px; }
 .editform .ms-btn { width: 100%; max-width: none; text-align: left; }
 .formactions { display: flex; gap: 10px; align-items: center; }
 

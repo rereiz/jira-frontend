@@ -35,7 +35,8 @@
   (duration, date or note, in place) and Delete (confirmed in the row) links. These are Jira worklogs,
   which is where Tempo stores its time, so entries show up in Tempo timesheets.
 - **Edit fields…**: a form built from the issue's edit metadata — summary, description, priority,
-  parent, sprint, story points, dates, versions, custom selects, and more. Only changed fields are
+  parent, sprint, story points, dates, versions, custom selects, Tempo Account, Team, original and
+  remaining estimate, request language, and more. Only changed fields are
   sent. Descriptions with rich formatting stay read-only with a link to Jira, so nothing is flattened.
 
 ## Create issue

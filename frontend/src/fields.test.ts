@@ -46,3 +46,29 @@ describe('toInput / toPayload', () => {
     })
   })
 })
+
+describe('Tempo Account, Team, time tracking and request language', () => {
+  const account = meta({ type: 'object', custom: 'ari:cloud:ecosystem::extension/aaa/bbb/static/account' })
+  const team = meta({ type: 'team', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team' })
+  const tt = meta({ type: 'timetracking', system: 'timetracking' })
+  const lang = { ...meta({ type: 'sd-request-lang', custom: 'com.atlassian.servicedesk.servicedesk-lingo-integration-plugin:sd-request-language' }), allowedValues: [{ languageCode: 'en', displayName: 'English' }] } as unknown as FieldMeta
+  it('picks the right editors', () => {
+    expect([account, team, tt, lang].map(editorKind)).toEqual(['account', 'team', 'timetracking', 'language'])
+  })
+  it('reads current values', () => {
+    expect(toInput('account', { id: 5, value: 'Administration' })).toBe('5')
+    expect(toInput('team', { id: 'uuid-1', name: 'Product Development' })).toBe('uuid-1')
+    expect(toInput('timetracking', { originalEstimate: '1h', remainingEstimate: '12m' })).toEqual(['1h', '12m'])
+    expect(toInput('timetracking', null)).toEqual(['', ''])
+    expect(toInput('language', { languageCode: 'en', displayName: 'English' })).toBe('en')
+  })
+  it('writes what Jira expects', () => {
+    expect(toPayload('account', 'cf', '5')).toEqual({ fields: { cf: { id: '5' } } }) // Tempo's documented Forge format
+    expect(toPayload('account', 'cf', '')).toEqual({ fields: { cf: null } })
+    expect(toPayload('team', 'cf', 'uuid-1')).toEqual({ fields: { cf: 'uuid-1' } })
+    expect(toPayload('team', 'cf', '')).toEqual({ fields: { cf: null } })
+    expect(toPayload('timetracking', 'timetracking', ['2h', ''])).toEqual({ fields: { timetracking: { originalEstimate: '2h' } } })
+    expect(toPayload('timetracking', 'timetracking', ['2h', '30m'])).toEqual({ fields: { timetracking: { originalEstimate: '2h', remainingEstimate: '30m' } } })
+    expect(toPayload('language', 'cf', 'en')).toEqual({ fields: { cf: { languageCode: 'en' } } })
+  })
+})

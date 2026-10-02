@@ -167,6 +167,35 @@ export const updateWorklog = (key: string, id: string, w: { timeSpentSeconds: nu
 export const deleteWorklog = (key: string, id: string) =>
   jira<void>(`rest/api/3/issue/${key}/worklog/${id}?adjustEstimate=auto`, { method: 'DELETE' })
 
+/** JQL clause name for a custom field id: customfield_10421 → cf[10421]. */
+const cfClause = (fieldId: string) => fieldId.replace(/^customfield_(\d+)$/, 'cf[$1]')
+
+/** Tempo Accounts in use: Jira doesn't list the Account field's options, so collect the distinct accounts
+ *  set on recently updated tickets (closed accounts left out). */
+export async function fetchAccounts(fieldId: string, maxIssues = 1000): Promise<{ id: string; name: string }[]> {
+  const seen = new Map<string, string>()
+  let token: string | undefined
+  let n = 0
+  do {
+    const page = await jira<SearchPage>('rest/api/3/search/jql', {
+      method: 'POST',
+      body: JSON.stringify({ jql: `${cfClause(fieldId)} is not EMPTY ORDER BY updated DESC`, fields: [fieldId], maxResults: 100, nextPageToken: token }),
+    })
+    for (const i of page.issues) {
+      const a = i.fields?.[fieldId] as { id: number | string; value?: string; optionProperties?: { status?: string } } | null
+      if (a && a.optionProperties?.status !== 'CLOSED' && a.optionProperties?.status !== 'ARCHIVED') seen.set(String(a.id), a.value ?? String(a.id))
+    }
+    n += page.issues.length
+    token = page.isLast ? undefined : page.nextPageToken
+  } while (token && n < maxIssues)
+  return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Atlassian teams for a Team field, from Jira's JQL suggestions (value = team id). */
+export const fetchTeams = (fieldId: string) =>
+  jira<{ results: { value: string; displayName: string }[] }>(`rest/api/3/jql/autocompletedata/suggestions?fieldName=${encodeURIComponent(cfClause(fieldId))}&fieldValue=`)
+    .then((r) => r.results.map((t) => ({ id: t.value, name: t.displayName })))
+
 /** Open epics in the given projects, by rank, for the bulk parent picker. */
 export async function fetchEpics(projects: string[], maxIssues = 1000): Promise<SearchPage> {
   if (!projects.length) return { issues: [], isLast: true }
