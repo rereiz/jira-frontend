@@ -12,7 +12,7 @@ metadata-driven field editing, comments, and time logging (Jira worklogs, which 
 issue creation; bulk label and epic changes without spamming watchers, and moving tickets to
 another project; a board view mirroring Jira boards where dragging a card transitions it, with
 cards colored by label; sprint burndown and velocity reports; and one-gesture hand-off of a ticket
-to Claude Code. See [FEATURES.md](FEATURES.md) for the full list.
+to Claude Code, or a docked terminal running its Claude Code session in tmux. See [FEATURES.md](FEATURES.md) for the full list.
 
 ## Setup
 
@@ -46,7 +46,8 @@ podman build -t jira-front-dev .
 podman run --rm -it --env-file .env -v ./:/app -p 8000:8000 -p 5173:5173 jira-front-dev
 ```
 
-Open http://127.0.0.1:5173. The first start runs `npm install` if `frontend/node_modules` is
+Open http://127.0.0.1:5173. The container has no tmux or claude, so the ▶ Claude terminal only
+works when the backend runs on the host. The first start runs `npm install` if `frontend/node_modules` is
 missing. Rebuild the image when `backend/requirements.txt` changes; rerun `npm install` when
 `frontend/package.json` changes. Add `:Z` to the volume flag on SELinux hosts.
 
@@ -62,6 +63,9 @@ cd frontend && npm test
 - `backend/app.py`: `ANY /api/jira/{path}` forwards to Jira (`rest/api/3/…` and `rest/agile/1.0/…`
   only) with basic auth from `.env`, retrying once on 429/503; `GET /api/meta` bundles and caches
   projects, statuses, priorities, types, fields, labels and your filters for 10 minutes.
+- `backend/claude_term.py`: finds a ticket's worktrees and Claude sessions, starts `claude` in a
+  tmux session named after the key, and bridges it to the terminal dock (xterm.js) over a WebSocket.
+  Requests must come from loopback with a matching Host and Origin.
 - `frontend/src/jql.ts` turns the filter state into JQL (unit-tested); everything else talks to
   Jira through the proxy with TanStack Query.
 - Writes go straight to Jira's REST API: transitions, assignee, labels, comments, worklogs, field

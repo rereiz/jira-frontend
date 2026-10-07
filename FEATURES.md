@@ -87,3 +87,17 @@ parent. Large selections are split into requests and progress is shown per reque
 Every row and card carries a filled prompt as drag text — drop it on a terminal running Claude
 Code and it pastes. Or click the `⧉ prompt` button beside a key, `Copy prompt` in the panel, or
 press `c`. The template is editable (`?` menu → "Edit prompt template") with `{key}`, `{summary}`, `{url}`.
+
+**▶ Claude** in the issue panel runs the ticket's Claude Code session in a tmux session named after
+the key (`tmux attach -t QBD-133` reaches the same one from any terminal). It attaches when that
+session is running, otherwise lists the worktrees whose directory or branch names the key (in the
+repos under `CLAUDE_REPOS_ROOT`, default `~/git`) with Resume for their latest session, or starts a
+new session in a repo you pick (the last one is remembered) with the filled prompt.
+
+The session opens in a terminal dock inside the app window, one tab per ticket. Tabs stay connected
+in the background, closing one only detaches, and the open tabs come back after a reload. The dock
+sits at the bottom, left or right (the layout buttons in its tab bar); drag its inner edge to resize
+it, and the arrow minimizes it to its tabs. Side, size and minimized state are remembered.
+
+Needs the backend on the host with tmux and claude on PATH (`./start.sh`; `nix develop` provides
+tmux); in the container the button says so. It only answers to pages served from this machine.

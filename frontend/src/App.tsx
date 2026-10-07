@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { approximateCount, fetchChildren, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
 import Board, { type BoardQuick } from './components/Board'
 import BulkBar from './components/BulkBar'
@@ -13,7 +13,11 @@ import { copyText, loadTemplate, renderPrompt, saveTemplate } from './prompt'
 import { loadCardColors, saveCardColors, type CardColor } from './cardcolor'
 import { countChildren } from './epiclist'
 import CardColors from './components/CardColors'
+import type { DockSide } from './components/TerminalDock'
 import { filterFromUrl, filterToUrl, loadViews, saveViews, type SavedView } from './views'
+
+// xterm.js is only downloaded once a terminal tab is open.
+const TerminalDock = lazy(() => import('./components/TerminalDock'))
 
 const SHORTCUTS: [string, string][] = [
   ['j / k', 'Next / previous issue'],
@@ -51,6 +55,23 @@ export default function App() {
   const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'reports' ? v : 'list' })
   const switchView = (v: View) => { setView(v); localStorage.setItem('jira-front.view', v) }
   const [views, setViews] = useState<SavedView[]>(loadViews)
+  // Claude Code terminal tabs, one per ticket; the open tabs and the dock's side, size and whether it
+  // is minimized survive reloads. Height (bottom) and width (sides) are kept apart.
+  const [terms, setTerms] = useState<string[]>(() => JSON.parse(localStorage.getItem('jira-front.terminals') ?? '[]'))
+  const [activeTerm, setActiveTerm] = useState<string | null>(() => terms[0] ?? null)
+  const [dockSide, setDockSide] = useState<DockSide>(() => { const v = localStorage.getItem('jira-front.dockSide'); return v === 'left' || v === 'right' ? v : 'bottom' })
+  const sizeKey = dockSide === 'bottom' ? 'jira-front.dockHeight' : 'jira-front.dockWidth'
+  const [dockSize, setDockSize] = useState(() => Number(localStorage.getItem(sizeKey)) || (dockSide === 'bottom' ? 320 : 560))
+  const chooseDockSide = (side: DockSide) => {
+    setDockSide(side)
+    localStorage.setItem('jira-front.dockSide', side)
+    const key = side === 'bottom' ? 'jira-front.dockHeight' : 'jira-front.dockWidth'
+    setDockSize(Number(localStorage.getItem(key)) || (side === 'bottom' ? 320 : 560))
+  }
+  const [dockMin, setDockMin] = useState(() => localStorage.getItem('jira-front.dockMin') === '1')
+  const saveTerms = (next: string[]) => { setTerms(next); localStorage.setItem('jira-front.terminals', JSON.stringify(next)) }
+  const openTerminal = (key: string) => { if (!terms.includes(key)) saveTerms([...terms, key]); setActiveTerm(key); setDockMin(false); localStorage.setItem('jira-front.dockMin', '0') }
+  const closeTerminal = (key: string) => { const next = terms.filter((k) => k !== key); saveTerms(next); if (activeTerm === key) setActiveTerm(next.at(-1) ?? null) }
   const textRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
 
@@ -126,6 +147,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
+      if (t.closest('.xterm')) return // keys typed in a terminal, Escape included, belong to it
       const typing = t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'
       if (e.key === 'Escape') {
         if (typing) t.blur()
@@ -165,6 +187,7 @@ export default function App() {
   if (meta.error || !meta.data) return <main className="center error">Cannot reach backend: {String(meta.error)}</main>
 
   return (
+    <div className={`shell dock-${dockSide}`}>
     <div className={['app', (selectedKey || creating) && 'with-panel', view !== 'list' && 'nofilters'].filter(Boolean).join(' ')}>
       <header className="topbar">
         <span className="brand"><span className="logo">J</span>Jira Front</span>
@@ -286,8 +309,25 @@ export default function App() {
           onCancel={() => setCreating(false)}
         />
       ) : selectedKey && (
-        <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} allSprints={(sprints.data?.values ?? []) as Sprint[]} promptFor={promptFor} onOpen={setSelectedKey} />
+        <IssuePanel issueKey={selectedKey} onClose={() => setSelectedKey(null)} sprintField={sprintField} site={site} meta={meta.data} allSprints={(sprints.data?.values ?? []) as Sprint[]} promptFor={promptFor} onOpen={setSelectedKey} openTerminal={openTerminal} />
       )}
+    </div>
+    {terms.length > 0 && (
+      <Suspense>
+      <TerminalDock
+        keys={terms}
+        active={activeTerm}
+        side={dockSide}
+        size={dockSize}
+        minimized={dockMin}
+        onActivate={setActiveTerm}
+        onClose={closeTerminal}
+        onSide={chooseDockSide}
+        onSize={(px) => { setDockSize(px); localStorage.setItem(sizeKey, String(px)) }}
+        onMinimize={(m) => { setDockMin(m); localStorage.setItem('jira-front.dockMin', m ? '1' : '0') }}
+      />
+      </Suspense>
+    )}
     </div>
   )
 }

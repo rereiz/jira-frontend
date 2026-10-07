@@ -12,9 +12,10 @@
         in {
           default = pkgs.mkShell {
             packages = [
-              (pkgs.python3.withPackages (ps: [ ps.fastapi ps.uvicorn ps.httpx ps.pytest ps.respx ps.python-dotenv ]))
+              (pkgs.python3.withPackages (ps: [ ps.fastapi ps.uvicorn ps.httpx ps.pytest ps.respx ps.python-dotenv ps.websockets ]))
               pkgs.nodejs
               pkgs.jq
+              pkgs.tmux
             ];
           };
         });

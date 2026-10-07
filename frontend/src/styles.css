@@ -48,7 +48,10 @@ select.active:hover, .ms-btn.active:hover { background: var(--sel); }
 .center { text-align: center; padding: 40px; }
 
 /* Layout: top bar, optional filter bar, content | optional panel. */
-.app { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: 1fr; height: 100vh; }
+.shell { display: flex; flex-direction: column; height: 100vh; }
+.shell.dock-left, .shell.dock-right { flex-direction: row; }
+.shell > .app { min-width: 0; }
+.app { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: 1fr; flex: 1; min-height: 0; }
 .app.nofilters { grid-template-rows: auto 1fr; }
 .app.with-panel { grid-template-columns: 1fr minmax(380px, 40%); }
 main { overflow: auto; padding: 0 16px 24px; min-width: 0; }
@@ -252,6 +255,9 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .rellist li .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rellist li.done .sum { color: var(--muted); text-decoration: line-through; }
 .rellist li.blocking { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.claude { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 8px 0; }
+.panel .claude h3 { display: flex; justify-content: space-between; margin: 0 0 6px; border-top: 0; padding-top: 0; }
+.claude .claude-new { margin: 8px 0 0; }
 
 .editlink { display: block; margin: 0 0 10px; padding: 0; }
 .editform { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 16px; }
@@ -336,3 +342,27 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .datatable { border-collapse: collapse; font-size: 12px; margin-bottom: 8px; }
 .datatable th, .datatable td { border-bottom: 1px solid var(--line); padding: 2px 10px 2px 0; text-align: left; }
 .datatable td:not(:first-child), .datatable th:not(:first-child) { text-align: right; }
+
+/* Claude Code terminal dock: under the app, or beside it (left or right) */
+.dock { position: relative; flex: none; display: flex; flex-direction: column; background: #1e1e1e; }
+.dock.bottom { border-top: 1px solid var(--line); }
+.dock.left { order: -1; border-right: 1px solid var(--line); }
+.dock.right { border-left: 1px solid var(--line); }
+.dock-grip { position: absolute; z-index: 2; }
+.dock.bottom .dock-grip { top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.dock.left .dock-grip { top: 0; bottom: 0; right: -3px; width: 6px; cursor: ew-resize; }
+.dock.right .dock-grip { top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; }
+.dock-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px 8px 0; background: #2a2a2a; }
+.dock-tabs > span:not(.grow) { display: inline-flex; align-items: center; border-radius: 4px 4px 0 0; }
+.dock-tabs > span.on { background: #1e1e1e; }
+.dock-tabs button { background: none; border: 0; color: #bbb; padding: 4px 6px; font: 12px ui-monospace, monospace; cursor: pointer; }
+.dock-tabs span.on button { color: #fff; }
+.dock-tabs button.x { padding: 4px 6px 4px 0; color: #888; }
+.dock-tabs button.x:hover, .dock-tabs button.side:hover { color: #fff; }
+.dock-tabs button.side { display: inline-flex; padding: 4px 3px; color: #777; }
+.dock-tabs button.side.on { color: #ddd; }
+.dock-tabs .link { color: #bbb; font-size: 14px; }
+/* Minimized on a side: a narrow column of tabs. */
+.dock.min:not(.bottom) .dock-tabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; flex: 1; padding: 6px 2px; }
+.dock.min:not(.bottom) .dock-tabs > span { border-radius: 4px; }
+.dock-term { flex: 1; min-height: 0; padding: 4px 0 0 6px; }

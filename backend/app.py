@@ -8,6 +8,8 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 
+import claude_term
+
 ALLOWED_PREFIXES = ("rest/api/3/", "rest/agile/1.0/")
 META_ENDPOINTS = {
     "myself": "rest/api/3/myself",
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(claude_term.router)
 
 
 async def jira(client: httpx.AsyncClient, method: str, url: str, **kw) -> httpx.Response:

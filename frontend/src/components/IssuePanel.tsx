@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
 import { copyText } from '../prompt'
+import ClaudeLauncher from './ClaudeLauncher'
 import EditIssue from './EditIssue'
 import { AssigneeSelect, CommentBox, LabelEditor, SprintSelect, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
@@ -17,13 +18,15 @@ type Props = {
   allSprints: Sprint[]
   promptFor: (key: string, summary: string) => string
   onOpen: (key: string) => void
+  openTerminal: (key: string) => void
 }
 
-export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, allSprints, promptFor, onOpen }: Props) {
+export default function IssuePanel({ issueKey, onClose, sprintField, site, meta, allSprints, promptFor, onOpen, openTerminal }: Props) {
   const issue = useQuery({ queryKey: ['issue', issueKey], queryFn: () => fetchIssue(issueKey) })
   const comments = useQuery({ queryKey: ['comments', issueKey], queryFn: () => fetchComments(issueKey) })
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [claude, setClaude] = useState(false)
   const copyPrompt = async (summary: string) => {
     await copyText(promptFor(issueKey, summary))
     setCopied(true)
@@ -44,8 +47,10 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
         <button type="button" title="Copy a Claude Code prompt for this ticket (or drag the row into a terminal)" onClick={() => copyPrompt(f.summary)}>
           {copied ? 'Copied' : 'Copy prompt'}
         </button>
+        <button type="button" className={claude ? 'active' : ''} title="Open this ticket's Claude Code session in a terminal tab (tmux)" onClick={() => setClaude(!claude)}>▶ Claude</button>
         <button type="button" className="link" onClick={onClose} title="Close (Esc)">✕</button>
       </header>
+      {claude && <ClaudeLauncher issueKey={issueKey} prompt={promptFor(issueKey, f.summary)} onClose={() => setClaude(false)} openTerminal={openTerminal} />}
       <h2>{f.summary}</h2>
       <dl>
         <dt>Type</dt><dd>{f.issuetype.name}</dd>
