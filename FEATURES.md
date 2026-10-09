@@ -29,7 +29,12 @@
   ticket's subtasks, with done counts) and its issue links grouped as they read from this ticket
   ("is blocked by" first, open blockers highlighted). Click any of them to open it in the panel.
 - **Quick edits**: transition status, change or clear assignee ("assign to me"), move to another
-  active or future sprint of the project's board or to the backlog, add/remove labels, post a comment (plain text → paragraphs, `- ` bullets, ``` code blocks).
+  active or future sprint of the project's board or to the backlog, add/remove labels, post a comment.
+- **Comments**: write in a Markdown subset (`**bold**`, `*italic*`, `` `code` ``, `[text](url)`, `<url>` link
+  cards, `-` and `1.` lists, `#` headings, ``` code blocks). Your own comments have Edit, which opens
+  them as that Markdown in place (Ctrl+Enter saves, Esc cancels). A comment the subset can't express
+  exactly (tables, mentions, mixed formatting) gets "Edit in Jira" instead, so it is never changed by
+  accident. Edited comments are marked "edited".
 - **Time**: logged vs estimate with a progress bar, everyone's worklogs, and a log-time form
   (`1h 30m`, `45m` or hours like `1.5`, any past date, optional note). Your own entries have Edit
   (duration, date or note, in place) and Delete (confirmed in the row) links. These are Jira worklogs,
@@ -37,7 +42,8 @@
 - **Edit fields…**: a form built from the issue's edit metadata — summary, description, priority,
   parent, sprint, story points, dates, versions, custom selects, Tempo Account, Team, original and
   remaining estimate, request language, and more. Only changed fields are
-  sent. Descriptions with rich formatting stay read-only with a link to Jira, so nothing is flattened.
+  sent. Descriptions use the same Markdown as comments; ones it can't express exactly stay read-only
+  with a link to Jira, so nothing is flattened.
 
 ## Create issue
 `+ New issue` (or `n`): choose project and type; the form shows the required fields plus summary,

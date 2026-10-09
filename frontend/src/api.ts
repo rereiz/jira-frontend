@@ -111,7 +111,7 @@ export const approximateCount = (jql: string) =>
 
 export const fetchIssue = (key: string) => jira<Issue>(`rest/api/3/issue/${key}?fields=*all&expand=renderedFields`)
 
-export type Comment = { id: string; author: User; created: string; renderedBody?: string }
+export type Comment = { id: string; author: User; created: string; updated: string; body?: unknown; renderedBody?: string }
 export const fetchComments = (key: string) =>
   jira<{ comments: Comment[] }>(`rest/api/3/issue/${key}/comment?expand=renderedBody&orderBy=-created&maxResults=100`)
 
@@ -151,6 +151,8 @@ export const editLabels = (key: string, op: 'add' | 'remove', label: string) =>
 
 export const addComment = (key: string, body: unknown) =>
   jira<Comment>(`rest/api/3/issue/${key}/comment`, { method: 'POST', body: JSON.stringify({ body }) })
+export const updateComment = (key: string, id: string, body: unknown) =>
+  jira<Comment>(`rest/api/3/issue/${key}/comment/${id}`, { method: 'PUT', body: JSON.stringify({ body }) })
 
 export type TimeTracking = { originalEstimate?: string; remainingEstimate?: string; timeSpent?: string; originalEstimateSeconds?: number; remainingEstimateSeconds?: number; timeSpentSeconds?: number }
 export type Worklog = { id: string; author: User; started: string; timeSpentSeconds: number; comment?: unknown }

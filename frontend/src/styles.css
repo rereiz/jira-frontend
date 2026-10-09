@@ -238,6 +238,7 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .comment { margin-bottom: 16px; }
 .comment header { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; font-weight: 600; }
 .comment header .muted { font-weight: 400; }
+.comment header > .link, .comment header > a { margin-left: auto; font-weight: 400; }
 .rich { font-size: 13px; overflow-wrap: anywhere; }
 .rich img { max-width: 100%; }
 .rich pre { background: var(--surface); padding: 8px 10px; overflow: auto; border-radius: 6px; }

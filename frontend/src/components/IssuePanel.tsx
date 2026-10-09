@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
+import { adfToText } from '../adf'
 import { copyText } from '../prompt'
 import ClaudeLauncher from './ClaudeLauncher'
 import EditIssue from './EditIssue'
-import { AssigneeSelect, CommentBox, LabelEditor, SprintSelect, TransitionSelect } from './QuickActions'
+import { AssigneeSelect, CommentBox, CommentEditor, LabelEditor, SprintSelect, TransitionSelect } from './QuickActions'
 import { ago, initials } from './ResultList'
 import Relations from './Relations'
 import TimeTracking from './TimeTracking'
@@ -27,6 +28,7 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
   const [claude, setClaude] = useState(false)
+  const [editingComment, setEditingComment] = useState<string | null>(null)
   const copyPrompt = async (summary: string) => {
     await copyText(promptFor(issueKey, summary))
     setCopied(true)
@@ -74,12 +76,26 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
       )}
       <h3>Comments {comments.data && <span className="muted">({comments.data.comments.length})</span>}</h3>
       <CommentBox issue={issue.data} />
-      {comments.data?.comments.map((c) => (
-        <article key={c.id} className="comment">
-          <header><span className="avatar">{initials(c.author.displayName)}</span> {c.author.displayName} <span className="muted">{ago(c.created)} ago</span></header>
-          <div className="rich" dangerouslySetInnerHTML={{ __html: c.renderedBody ?? '' }} />
-        </article>
-      ))}
+      {comments.data?.comments.map((c) => {
+        const mine = c.author.accountId === meta.myself.accountId
+        // Only comments textToAdf could have written are edited here; rich ones (mentions, formatting,
+        // tables…) open in Jira so nothing is flattened.
+        const text = mine ? adfToText(c.body) : null
+        return (
+          <article key={c.id} className="comment">
+            <header>
+              <span className="avatar">{initials(c.author.displayName)}</span> {c.author.displayName}
+              <span className="muted" title={c.updated !== c.created ? `Edited ${new Date(c.updated).toLocaleString()}` : undefined}>{ago(c.created)} ago{c.updated !== c.created && ' · edited'}</span>
+              {mine && editingComment !== c.id && (text !== null
+                ? <button type="button" className="link small" onClick={() => setEditingComment(c.id)}>Edit</button>
+                : <a className="small" href={`${site}/browse/${issueKey}?focusedCommentId=${c.id}`} target="_blank" rel="noreferrer" title="Has formatting this editor would lose">Edit in Jira</a>)}
+            </header>
+            {editingComment === c.id && text !== null
+              ? <CommentEditor issueKey={issueKey} comment={c} text={text} onDone={() => setEditingComment(null)} />
+              : <div className="rich" dangerouslySetInnerHTML={{ __html: c.renderedBody ?? '' }} />}
+          </article>
+        )
+      })}
     </aside>
   )
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchBoards, fetchBoardSprints, fetchTransitions, setAssignee, splitActive, updateIssue, type Issue, type Meta, type Sprint } from '../api'
+import { addComment, assignableForIssue, doTransition, editLabels, fetchActiveAssignees, fetchBoards, fetchBoardSprints, fetchTransitions, setAssignee, splitActive, updateComment, updateIssue, type Comment, type Issue, type Meta, type Sprint } from '../api'
 import { textToAdf } from '../adf'
 import { refreshAfterEdit } from '../refresh'
 import { labelStyle } from './ResultList'
@@ -102,7 +102,7 @@ export function CommentBox({ issue }: { issue: Issue }) {
     <div className="commentbox">
       <textarea
         rows={3}
-        placeholder="Add a comment… (blank line = paragraph, - bullets, ``` code; Ctrl+Enter to post)"
+        placeholder="Add a comment… (Markdown: **bold**, *italic*, `code`, [link](url), - and 1. lists, # headings, ``` blocks; Ctrl+Enter to post)"
         value={draft}
         disabled={post.isPending}
         onChange={(e) => setDraft(e.target.value)}
@@ -111,6 +111,37 @@ export function CommentBox({ issue }: { issue: Issue }) {
       <div>
         <button type="button" disabled={post.isPending || !draft.trim()} onClick={submit}>{post.isPending ? 'Posting…' : 'Comment'}</button>
         {post.error && <span className="error">{String(post.error)}</span>}
+      </div>
+    </div>
+  )
+}
+
+/** Edits a comment in place. Only plain comments get here (see adfToText), so nothing is flattened. */
+export function CommentEditor({ issueKey, comment, text, onDone }: { issueKey: string; comment: Comment; text: string; onDone: () => void }) {
+  const [draft, setDraft] = useState(text)
+  const save = useEdit(issueKey, (t: string) => updateComment(issueKey, comment.id, textToAdf(t)))
+  const submit = () => {
+    if (!draft.trim()) return
+    if (draft === text) return onDone()
+    save.mutate(draft, { onSuccess: onDone })
+  }
+  return (
+    <div className="commentbox">
+      <textarea
+        rows={Math.min(12, Math.max(3, draft.split('\n').length + 1))}
+        autoFocus
+        value={draft}
+        disabled={save.isPending}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit()
+          if (e.key === 'Escape') onDone()
+        }}
+      />
+      <div>
+        <button type="button" disabled={save.isPending || !draft.trim()} onClick={submit}>{save.isPending ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="link" disabled={save.isPending} onClick={onDone}>Cancel</button>
+        {save.error && <span className="error">{String(save.error)}</span>}
       </div>
     </div>
   )
