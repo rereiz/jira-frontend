@@ -418,3 +418,20 @@ main.flush { padding: 0; overflow: hidden; display: flex; }
 .tl-edge.start { left: -2px; }
 .tl-edge.end { right: -2px; }
 .tl-bar:hover .tl-edge { background: rgba(255, 255, 255, .35); }
+
+/* Planning: personal epic priority order */
+.planning > .toolbar { flex-wrap: wrap; }
+.planlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-width: 1100px; }
+.planlist li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: grab; position: relative; }
+.planlist li:hover, .planlist li.sel { background: var(--sel); }
+.planlist li.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.planlist li.drop-after { box-shadow: 0 3px 0 var(--accent); }
+.planlist .rank { width: 24px; text-align: right; font-weight: 700; color: var(--muted); flex: none; }
+.planlist .grip { color: var(--line-strong); letter-spacing: -2px; flex: none; }
+.planlist img { width: 16px; height: 16px; flex: none; }
+.planlist .key { font-weight: 600; color: var(--fg-strong); flex: none; }
+.planlist .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planlist .plan-new { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--accent-fg); background: var(--sel); border-radius: 3px; padding: 1px 5px; flex: none; }
+.planlist .moves { display: inline-flex; flex: none; }
+.planlist .moves .link { font-size: 14px; padding: 0 3px; }
+.planlist .moves .link:disabled { opacity: .3; }

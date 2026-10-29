@@ -90,6 +90,13 @@ parent. Large selections are split into requests and progress is shown per reque
   issue dates; Start and Due date are saved on release (the bar snaps back if Jira refuses).
   Clicking a bar or a name opens the issue in the panel.
 
+## Planning
+Your own priority order of the board's project's open epics, for display only: nothing is written to
+Jira. Drag a row (or use ↑ ↓) to reorder; each row shows its labels, status and child issues done /
+total, and clicking it opens the epic in the panel. The order is kept per project in this browser
+(not shared with other browsers or people). Epics that appear later go to the bottom marked "new";
+epics that are done drop off. "Reset to Jira order" (confirmed) starts over from Jira's rank.
+
 ## Reports
 - **Burndown** for the board's active sprint: remaining work per day against an ideal line, with
   tiles for remaining, done, days left and average velocity.
