@@ -11,7 +11,8 @@ grouping, children nested under their parents, and drag-to-rank; an issue panel 
 metadata-driven field editing, comments, and time logging (Jira worklogs, which Tempo reads);
 issue creation; bulk label and epic changes without spamming watchers, and moving tickets to
 another project; a board view mirroring Jira boards where dragging a card transitions it, with
-cards colored by label; sprint burndown and velocity reports; and one-gesture hand-off of a ticket
+cards colored by label; a timeline of epics and their issues where dragging a bar sets its dates;
+sprint burndown and velocity reports; and one-gesture hand-off of a ticket
 to Claude Code, or a docked terminal running its Claude Code session in tmux. See [FEATURES.md](FEATURES.md) for the full list.
 
 ## Setup

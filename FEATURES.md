@@ -79,6 +79,17 @@ parent. Large selections are split into requests and progress is shown per reque
 - **Card colors**: under `?` → "Board card colors…", pick a color per label; cards carrying one
   get a tinted background and a colored edge. A card with several uses the top row (reorder with ↑).
 
+## Timeline
+- The board's project's open epics in rank order on a time axis (Weeks, Months or Quarters), with
+  a today line and the board's recent and coming sprints along the top. ▸ on an epic (or Expand all)
+  shows its child issues, each on its own row; a label filter narrows the epics.
+- A bar runs from **Start date** to **Due date**. Without dates it is drawn dashed: from the sprint
+  the issue is planned in (its latest), or for an epic from its child issues. A lone Due date is a
+  short marker.
+- **Drag a bar** to move it, drag an edge to change one date, or drag across an empty row to give an
+  issue dates; Start and Due date are saved on release (the bar snaps back if Jira refuses).
+  Clicking a bar or a name opens the issue in the panel.
+
 ## Reports
 - **Burndown** for the board's active sprint: remaining work per day against an ideal line, with
   tiles for remaining, done, days left and average velocity.

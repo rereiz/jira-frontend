@@ -416,3 +416,30 @@ export async function fetchResolvedSince(projects: string[], weeks: number, fiel
   }
   return out
 }
+
+// --- Timeline -----------------------------------------------------------------
+
+async function searchAll(jql: string, fields: string[], maxIssues = 2000): Promise<Issue[]> {
+  const out: Issue[] = []
+  let nextPageToken: string | undefined
+  while (out.length < maxIssues) {
+    const page = await jira<SearchPage>('rest/api/3/search/jql', { method: 'POST', body: JSON.stringify({ jql, maxResults: 100, nextPageToken, fields }) })
+    out.push(...page.issues)
+    if (page.isLast || !page.nextPageToken || page.issues.length === 0) break
+    nextPageToken = page.nextPageToken
+  }
+  return out
+}
+
+/** Open epics of the projects in rank order, and their child issues (subtasks left out), with the
+ *  fields the timeline draws: dates, sprints, status. */
+export async function fetchTimeline(projects: string[], fields: string[]): Promise<{ epics: Issue[]; children: Issue[] }> {
+  if (!projects.length) return { epics: [], children: [] }
+  const epics = await searchAll(`project in (${projects.map((p) => `"${p}"`).join(', ')}) AND issuetype = Epic AND resolution is EMPTY ORDER BY Rank ASC`, fields)
+  const children: Issue[] = []
+  for (let i = 0; i < epics.length; i += 50) {
+    const keys = epics.slice(i, i + 50).map((e) => e.key).join(', ')
+    children.push(...(await searchAll(`parent in (${keys}) ORDER BY Rank ASC`, fields)).filter((c) => !c.fields.issuetype.subtask))
+  }
+  return { epics, children }
+}

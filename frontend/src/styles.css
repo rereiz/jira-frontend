@@ -367,3 +367,54 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .dock.min:not(.bottom) .dock-tabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; flex: 1; padding: 6px 2px; }
 .dock.min:not(.bottom) .dock-tabs > span { border-radius: 4px; }
 .dock-term { flex: 1; min-height: 0; padding: 4px 0 0 6px; }
+
+/* Timeline */
+main.flush { padding: 0; overflow: hidden; display: flex; }
+.timeline { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.timeline > .toolbar { padding: 8px 16px; flex-wrap: wrap; }
+.tl-scroll { flex: 1; overflow: auto; min-height: 0; border-top: 1px solid var(--line); }
+.tl-inner { position: relative; }
+.tl-head { display: flex; position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tl-corner { position: sticky; left: 0; z-index: 4; flex: none; background: var(--bg); border-right: 1px solid var(--line); padding: 6px 12px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); display: flex; align-items: flex-end; }
+.tl-axis { position: relative; flex: none; height: 64px; }
+.tl-major, .tl-minor, .tl-sprints { position: absolute; left: 0; right: 0; }
+.tl-major { top: 0; height: 22px; }
+.tl-minor { top: 22px; height: 18px; }
+.tl-sprints { top: 42px; height: 20px; }
+.tl-major span, .tl-minor span { position: absolute; top: 0; padding: 3px 4px; white-space: nowrap; font-size: 11px; border-left: 1px solid var(--line); height: 100%; }
+.tl-major span { font-weight: 600; color: var(--fg-strong); }
+.tl-minor span { color: var(--muted); }
+.tl-sprint { position: absolute; top: 2px; height: 16px; border-radius: 3px; font-size: 10px; line-height: 16px; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--soft); color: var(--muted); border: 1px solid var(--line); box-sizing: border-box; }
+.tl-sprint.active { background: var(--indeterminate); color: var(--indeterminate-fg); border-color: var(--accent); }
+.tl-body { position: relative; }
+.tl-overlay { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.tl-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.tl-line.minor { border-left-style: dotted; opacity: .6; }
+.tl-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--danger); z-index: 1; }
+.tl-row { display: flex; height: 32px; border-bottom: 1px solid var(--soft); }
+.tl-row:hover, .tl-row.sel { background: var(--sel); }
+.tl-row.epic { background: var(--surface); }
+.tl-row.epic.sel, .tl-row.epic:hover { background: var(--sel); }
+.tl-name { position: sticky; left: 0; z-index: 2; flex: none; width: 340px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: inherit; border-right: 1px solid var(--line); cursor: pointer; min-width: 0; }
+.tl-row:not(.epic) .tl-name { padding-left: 32px; }
+.tl-name img { width: 16px; height: 16px; flex: none; }
+.tl-name .key { font-weight: 600; color: var(--fg-strong); flex: none; font-size: 12px; }
+.tl-row:not(.epic) .tl-name .key { font-weight: 500; }
+.tl-name .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-toggle { width: 16px; flex: none; padding: 0; text-align: center; }
+.tl-row .tl-name { background: var(--bg); }
+.tl-row.epic .tl-name { background: var(--surface); }
+.tl-row.sel .tl-name, .tl-row:hover .tl-name { background: var(--sel); }
+.tl-lane { position: relative; flex: 1; cursor: crosshair; overflow: hidden; }
+.tl-bar { position: absolute; top: 7px; height: 18px; border-radius: 4px; box-sizing: border-box; cursor: grab; background: var(--new-fg); opacity: .85; touch-action: none; }
+.tl-row.epic .tl-bar { background: var(--epic-fg); }
+.tl-bar.indeterminate { background: var(--accent); }
+.tl-bar.done { background: var(--done-fg); }
+.tl-bar.sprint, .tl-bar.children { background: transparent !important; border: 2px dashed var(--epic-fg); opacity: .9; }
+.tl-row:not(.epic) .tl-bar.sprint { border-color: var(--accent); }
+.tl-bar.due { min-width: 12px; }
+.tl-bar.dragging { opacity: .6; cursor: grabbing; outline: 2px solid var(--accent); }
+.tl-edge { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.tl-edge.start { left: -2px; }
+.tl-edge.end { right: -2px; }
+.tl-bar:hover .tl-edge { background: rgba(255, 255, 255, .35); }

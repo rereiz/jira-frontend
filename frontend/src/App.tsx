@@ -5,6 +5,7 @@ import Board, { type BoardQuick } from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
 import Reports from './components/Reports'
+import Timeline from './components/Timeline'
 import FilterBar, { SortControl } from './components/FilterBar'
 import IssuePanel from './components/IssuePanel'
 import ResultList, { GROUP_LABELS, currentSprint, groupIssues, visibleIssues, type GroupBy } from './components/ResultList'
@@ -51,8 +52,8 @@ export default function App() {
     setBoardQuickState(q)
     try { if (q.assignee) localStorage.setItem('jira-front.boardAssignee', q.assignee) } catch { /* storage blocked */ }
   }
-  type View = 'list' | 'board' | 'reports'
-  const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'reports' ? v : 'list' })
+  type View = 'list' | 'board' | 'timeline' | 'reports'
+  const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'timeline' || v === 'reports' ? v : 'list' })
   const switchView = (v: View) => { setView(v); localStorage.setItem('jira-front.view', v) }
   const [views, setViews] = useState<SavedView[]>(loadViews)
   // Claude Code terminal tabs, one per ticket; the open tabs and the dock's side, size and whether it
@@ -192,7 +193,7 @@ export default function App() {
       <header className="topbar">
         <span className="brand"><span className="logo">J</span>Jira Front</span>
         <nav className="tabs">
-          {(['list', 'board', 'reports'] as View[]).map((v) => (
+          {(['list', 'board', 'timeline', 'reports'] as View[]).map((v) => (
             <button key={v} type="button" className={view === v ? 'on' : ''} onClick={() => switchView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>
           ))}
         </nav>
@@ -216,7 +217,11 @@ export default function App() {
           {colorsOpen && <CardColors rules={cardColors} onChange={changeCardColors} onClose={() => setColorsOpen(false)} labels={meta.data.labels} />}
         </div>
       </header>
-      {view === 'reports' ? (
+      {view === 'timeline' ? (
+        <main className="flush">
+          <Timeline meta={meta.data} sprintField={sprintField} boardId={viewBoardId} onBoardChange={chooseBoard} selectedKey={selectedKey} onSelect={setSelectedKey} />
+        </main>
+      ) : view === 'reports' ? (
         <main>
           <Reports sprintField={sprintField} boardId={viewBoardId} onBoardChange={chooseBoard} />
         </main>
