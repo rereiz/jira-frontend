@@ -30,6 +30,9 @@
 - **Relations**: where the ticket sits (epic › story › this), its children (an epic's issues or a
   ticket's subtasks, with done counts) and its issue links grouped as they read from this ticket
   ("is blocked by" first, open blockers highlighted). Click any of them to open it in the panel.
+  "+ link" links this ticket to several keys at once (type or paste them, spaces or commas), with
+  the link type read from this ticket ("blocks", "is blocked by", …; "relates to" by default).
+  Hover a link for × to remove it, after a confirm.
 - **Quick edits**: transition status, change or clear assignee ("assign to me"), move to another
   active or future sprint of the project's board or to the backlog, add/remove labels, post a comment.
 - **Comments**: write in a Markdown subset (`**bold**`, `*italic*`, `` `code` ``, `[text](url)`, `<url>` link
@@ -53,7 +56,8 @@ description, priority, labels, parent, assignee and sprint. The new issue opens 
 
 ## Bulk change
 Check rows (checkbox, header select-all, or `x`) and a bar appears: add or remove a label, set or
-clear the parent epic, for all selected issues at once, with per-issue results. Watchers get no
+clear the parent epic, or link every selected issue to one ticket (e.g. all "is blocked by" QBD-5),
+for all selected issues at once, with per-issue results. Watchers get no
 update emails unless "Notify watchers" is ticked (skipping emails needs Jira or project admin rights).
 
 **Move to project…** moves the selected issues to another project with Jira's bulk move: issue

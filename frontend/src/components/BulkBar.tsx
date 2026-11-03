@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { fetchEpics, type Issue, type Meta } from '../api'
 import { bulkEdit, clearParentEdit, labelEdit, parseIssueKey, setParentEdit, type BulkResult } from '../bulk'
 import { refreshAfterEdit } from '../refresh'
+import { createLinks } from '../relations'
 import MoveDialog from './MoveDialog'
+import { LinkResult, usePhrase } from './Relations'
 
 type Props = { issues: Issue[]; meta: Meta; site: string; onClear: () => void; onDeselect: (keys: string[]) => void }
 
@@ -16,6 +18,9 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
   const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<BulkResult | null>(null)
+  const [linkTo, setLinkTo] = useState('')
+  const [linkResult, setLinkResult] = useState<BulkResult | null>(null)
+  const [phrase, phraseSelect] = usePhrase(!!busy)
 
   const keys = issues.map((i) => i.key)
   const projects = [...new Set(issues.map((i) => i.fields.project.key))].sort()
@@ -32,6 +37,18 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
   }
   const normalise = (l: string) => l.trim().replace(/\s+/g, '-')
   const parentKey = parseIssueKey(parent)
+  const linkKey = parseIssueKey(linkTo)
+  // Every selected ticket <phrase> the target; the target itself is skipped if selected.
+  const link = async () => {
+    if (!phrase || !linkKey) return
+    setBusy('link')
+    setLinkResult(null)
+    const r = await createLinks(phrase, keys.filter((k) => k !== linkKey).map((k) => ({ from: k, to: linkKey, report: k })))
+    setLinkResult(r)
+    setBusy(null)
+    if (!r.failed.length) setLinkTo('')
+    await refreshAfterEdit(qc, [...r.ok, linkKey])
+  }
 
   return (
     <div className="bulkbar">
@@ -60,6 +77,12 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
         <button type="button" disabled={!!busy} onClick={() => run('clear-parent', clearParentEdit())}>Clear parent</button>
       </span>
 
+      <span className="action">
+        {phraseSelect}
+        <input placeholder="ticket key" value={linkTo} disabled={!!busy} onChange={(e) => setLinkTo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && link()} />
+        <button type="button" disabled={!!busy || !phrase || !linkKey} onClick={link}>Link</button>
+      </span>
+
       <button type="button" disabled={!!busy} className={moving ? 'active' : ''} onClick={() => setMoving(!moving)}>Move to project…</button>
 
       <label className="check" title="Off: Jira sends no update emails for these edits">
@@ -67,6 +90,7 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
       </label>
 
       {busy && <span className="muted">Updating {keys.length} issues…</span>}
+      {linkResult && <LinkResult result={linkResult} verb="linked" />}
       {result && (
         <span className={result.failed.length ? 'error' : 'muted'}>
           {result.ok.length} updated{result.failed.length > 0 && `, ${result.failed.length} failed: ${result.failed.map((f) => `${f.key} (${f.error})`).join('; ')}`}

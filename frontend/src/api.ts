@@ -33,7 +33,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     }
     throw new JiraError(r.status, msg)
   }
-  return r.status === 204 ? (undefined as T) : r.json()
+  // 204, and some 201s (POST issueLink), have no body.
+  const body = await r.text()
+  return (body ? JSON.parse(body) : undefined) as T
 }
 
 export const jira = <T>(path: string, init?: RequestInit) => request<T>(`/api/jira/${path}`, init)

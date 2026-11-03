@@ -256,6 +256,10 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .rellist li .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rellist li.done .sum { color: var(--muted); text-decoration: line-through; }
 .rellist li.blocking { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.rellist .unlink { color: var(--muted); padding: 0 4px; visibility: hidden; }
+.rellist li:hover .unlink, .rellist .unlink:focus { visibility: visible; }
+.addlinks { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.addlinks input { width: 200px; }
 .claude { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 8px 0; }
 .panel .claude h3 { display: flex; justify-content: space-between; margin: 0 0 6px; border-top: 0; padding-top: 0; }
 .claude .claude-new { margin: 8px 0 0; }
