@@ -4,6 +4,7 @@ import { fetchEpics, type Issue, type Meta } from '../api'
 import { bulkEdit, clearParentEdit, labelEdit, parseIssueKey, setParentEdit, type BulkResult } from '../bulk'
 import { refreshAfterEdit } from '../refresh'
 import { createLinks } from '../relations'
+import ConvertSubtasks from './ConvertSubtasks'
 import MoveDialog from './MoveDialog'
 import { LinkResult, usePhrase } from './Relations'
 
@@ -86,6 +87,8 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
         <input placeholder="ticket key" value={linkTo} disabled={!!busy} onChange={(e) => setLinkTo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && link()} />
         <button type="button" disabled={!!busy || !phrase || !linkKey} onClick={link}>Link</button>
       </span>
+
+      <ConvertSubtasks issues={issues} notify={notify} />
 
       <button type="button" disabled={!!busy} className={moving ? 'active' : ''} onClick={() => setMoving(!moving)}>Move to project…</button>
 

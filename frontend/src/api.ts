@@ -237,12 +237,12 @@ export type BulkTask = {
 export const fetchBulkTask = (taskId: string) => jira<BulkTask>(`rest/api/3/bulk/queue/${taskId}`)
 
 /** Issues by key, with the list's fields (keys in chunks of 50). */
-export async function fetchByKeys(keys: string[]): Promise<Issue[]> {
+export async function fetchByKeys(keys: string[], sprintField?: string): Promise<Issue[]> {
   const out: Issue[] = []
   for (let i = 0; i < keys.length; i += 50) {
     let token: string | undefined
     do {
-      const page = await search(`key in (${keys.slice(i, i + 50).join(', ')})`, undefined, token)
+      const page = await search(`key in (${keys.slice(i, i + 50).join(', ')})`, sprintField, token)
       out.push(...page.issues)
       token = page.isLast ? undefined : page.nextPageToken
     } while (token)

@@ -44,6 +44,13 @@ export default function EditIssue({ issue, meta, sprints, site, onClose }: Props
     <form className="editform" onSubmit={(e) => { e.preventDefault(); if (dirty) save.mutate() }}>
       {editable.map(({ id, m, kind }) => {
         const current = toInput(kind, issue.fields[id])
+        // Jira keeps a subtask's parent whatever it's told, so editing it would only look saved.
+        if (kind === 'parent' && issue.fields.issuetype.subtask)
+          return (
+            <label key={id}><span>{m.name}</span>
+              <span>{current || '—'} <span className="muted">(a subtask keeps its parent; convert it to a task to detach it)</span></span>
+            </label>
+          )
         if (current === null)
           return (
             <label key={id}><span>{m.name}</span>
