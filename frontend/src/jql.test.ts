@@ -11,9 +11,9 @@ describe('toJql', () => {
     })
   })
 
-  it('an issue key in the text box becomes a direct key lookup, ignoring other filters', () => {
-    expect(toJql({ ...defaultFilter, text: 'ABC-6706' }).jql).toBe('key in (ABC-6706) ORDER BY updated DESC')
-    expect(toJql(f({ text: ' abc-1, ABC-2 abc-1 ', projects: ['XYZ'] })).jql).toBe('key in (ABC-1, ABC-2) ORDER BY updated DESC')
+  it('an issue key in the text box looks up that issue and its children, ignoring other filters', () => {
+    expect(toJql({ ...defaultFilter, text: 'ABC-6706' }).jql).toBe('key in (ABC-6706) OR (parent in (ABC-6706) AND resolution is EMPTY) ORDER BY updated DESC')
+    expect(toJql(f({ text: ' abc-1, ABC-2 abc-1 ', projects: ['XYZ'] })).jql).toBe('key in (ABC-1, ABC-2) OR parent in (ABC-1, ABC-2) ORDER BY updated DESC')
     expect(issueKeys('ABC-1 fix login')).toBeNull()
     expect(issueKeys('ABC-')).toBeNull()
     expect(issueKeys('')).toBeNull()

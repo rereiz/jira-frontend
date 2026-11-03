@@ -76,9 +76,14 @@ export function issueKeys(text: string): string[] | null {
 /** `variants` (from labelVariants) lets a selected label match every spelling Jira has of it. */
 export function toJql(s: FilterState, variants: Record<string, string[]> = {}): { jql: string; bounded: boolean } {
   if (s.raw !== null) return { jql: s.raw, bounded: true }
-  // Typing an issue key means "show me that issue": `text ~` never matches keys, and other filters would only hide it.
+  // Typing an issue key means "show me that issue and its children": `text ~` never matches keys, and other
+  // filters would only hide it. Children still honour "unresolved only".
   const keys = issueKeys(s.text)
-  if (keys) return { jql: `key in (${keys.join(', ')}) ORDER BY ${s.orderBy.field} ${s.orderBy.dir}`, bounded: true }
+  if (keys) {
+    const k = keys.join(', ')
+    const children = s.unresolvedOnly ? `(parent in (${k}) AND resolution is EMPTY)` : `parent in (${k})`
+    return { jql: `key in (${k}) OR ${children} ORDER BY ${s.orderBy.field} ${s.orderBy.dir}`, bounded: true }
+  }
   const spellings = (l: string) => { const v = variants[l.toLowerCase()] ?? []; return v.includes(l) ? v : [l, ...v] }
 
   const restrictive: string[] = []

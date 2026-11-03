@@ -5,6 +5,8 @@
   project, status or status category, issue type, epic, sprint (active / future / named / none),
   labels (any / all), text, updated within N days, unresolved only, sort field and direction.
   Filtering on an epic lists the epic itself too, even when the other filters would leave it out.
+  Typing an issue key in the search box lists that issue and its direct children (open ones only
+  with "unresolved only"); the other filters are ignored.
   With labels chosen, the Epic filter only offers epics carrying them (or none of them, with "is not").
 - **Project-aware options**: statuses and types come from the selected projects' workflows, epics
   from those projects, labels present in the results are listed first, and the assignee list shows
