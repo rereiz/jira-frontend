@@ -27,16 +27,20 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
   const presentLabels = [...new Set(issues.flatMap((i) => i.fields.labels))].sort()
   const epics = useQuery({ queryKey: ['epics', projects], queryFn: () => fetchEpics(projects), staleTime: 5 * 60_000 })
 
-  const run = async (what: string, body: unknown) => {
+  // `skip`: issues reported as failed without sending anything.
+  const run = async (what: string, body: unknown, skip: BulkResult['failed'] = []) => {
     setBusy(what)
     setResult(null)
-    const r = await bulkEdit(keys, body, notify)
+    const r = await bulkEdit(keys.filter((k) => !skip.some((x) => x.key === k)), body, notify)
+    r.failed.push(...skip)
     setResult(r)
     setBusy(null)
     await refreshAfterEdit(qc, r.ok)
   }
   const normalise = (l: string) => l.trim().replace(/\s+/g, '-')
   const parentKey = parseIssueKey(parent)
+  // Jira accepts clearing a subtask's parent and silently keeps it: a subtask can't exist without one.
+  const subtaskSkips = issues.filter((i) => i.fields.issuetype.subtask).map((i) => ({ key: i.key, error: 'subtask, needs a parent; change its type to detach it' }))
   const linkKey = parseIssueKey(linkTo)
   // Every selected ticket <phrase> the target; the target itself is skipped if selected.
   const link = async () => {
@@ -74,7 +78,7 @@ export default function BulkBar({ issues, meta, site, onClear, onDeselect }: Pro
         <input list="epics" placeholder="parent epic (key)" value={parent} disabled={!!busy} onChange={(e) => setParent(e.target.value)} className="parent" />
         <datalist id="epics">{epics.data?.issues.map((e) => <option key={e.key} value={`${e.key} — ${e.fields.summary}`} />)}</datalist>
         <button type="button" disabled={!!busy || !parentKey} onClick={() => run('parent', setParentEdit(parentKey!)).then(() => setParent(''))}>Set parent</button>
-        <button type="button" disabled={!!busy} onClick={() => run('clear-parent', clearParentEdit())}>Clear parent</button>
+        <button type="button" disabled={!!busy} onClick={() => run('clear-parent', clearParentEdit(), subtaskSkips)}>Clear parent</button>
       </span>
 
       <span className="action">

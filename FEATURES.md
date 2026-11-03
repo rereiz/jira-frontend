@@ -57,7 +57,8 @@ description, priority, labels, parent, assignee and sprint. The new issue opens 
 ## Bulk change
 Check rows (checkbox, header select-all, or `x`) and a bar appears: add or remove a label, set or
 clear the parent epic, or link every selected issue to one ticket (e.g. all "is blocked by" QBD-5),
-for all selected issues at once, with per-issue results. Watchers get no
+for all selected issues at once, with per-issue results. Clear parent skips subtasks (Jira keeps a
+subtask's parent whatever it is told; change the type to detach one) and lists them as failed. Watchers get no
 update emails unless "Notify watchers" is ticked (skipping emails needs Jira or project admin rights).
 
 **Move to project…** moves the selected issues to another project with Jira's bulk move: issue
