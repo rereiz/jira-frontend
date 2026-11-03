@@ -81,7 +81,9 @@ parent. Large selections are split into requests and progress is shown per reque
 
 ## Timeline
 - The board's project's open epics in rank order on a time axis (Weeks, Months or Quarters), with
-  a today line and the board's recent and coming sprints along the top. ▸ on an epic (or Expand all)
+  a today line and the board's recent and coming sprints along the top. Drag the date header to
+  stretch or squeeze the scale anywhere between those presets, and the name column's right border
+  to resize it; both are remembered. The axis always reaches the right edge of the window. ▸ on an epic (or Expand all)
   shows its child issues, each on its own row; a label filter narrows the epics.
 - A bar runs from **Start date** to **Due date**. Without dates it is drawn dashed: from the sprint
   the issue is planned in (its latest), or for an epic from its child issues. A lone Due date is a

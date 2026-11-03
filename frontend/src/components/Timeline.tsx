@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchBoards, fetchBoardSprints, fetchClosedSprints, fetchTimeline, updateIssue, type Issue, type Meta, type Sprint } from '../api'
 import { localDay } from '../reports'
 import { refreshAfterEdit } from '../refresh'
-import { addDays, dayNum, dragSpan, ownSpan, PX_PER_DAY, ticks, unionSpan, viewRange, type DragMode, type Span, type Zoom } from '../timeline'
+import { addDays, dayNum, dragSpan, ownSpan, PX_PER_DAY, stretch, tickZoom, ticks, unionSpan, viewRange, type DragMode, type Span, type Zoom } from '../timeline'
 import MultiSelect from './MultiSelect'
 
 type Props = {
@@ -15,7 +15,6 @@ type Props = {
   onSelect: (key: string) => void
 }
 
-const LEFT = 340 // px, the sticky column with keys and summaries
 const load = <T,>(k: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T } catch { return fallback } }
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window */ } }
 
@@ -33,8 +32,13 @@ export default function Timeline({ meta, sprintField, boardId, onBoardChange, se
   const openSprints = useQuery({ queryKey: ['boardSprints', boardId], queryFn: () => fetchBoardSprints(boardId!), enabled: !!boardId, staleTime: 10 * 60_000 })
   const closedSprints = useQuery({ queryKey: ['closedSprints', boardId, 8], queryFn: () => fetchClosedSprints(boardId!, 8), enabled: !!boardId, staleTime: 10 * 60_000 })
 
-  const [zoom, setZoomState] = useState<Zoom>(() => load('jira-front.timelineZoom', 'weeks'))
-  const setZoom = (z: Zoom) => { setZoomState(z); save('jira-front.timelineZoom', z) }
+  // Scale in px per day: the Weeks / Months / Quarters presets, or anything between by dragging the header.
+  const [px, setPxState] = useState<number>(() => load('jira-front.timelinePx', PX_PER_DAY[load<Zoom>('jira-front.timelineZoom', 'weeks')] ?? 24))
+  const setPx = (n: number) => { setPxState(n); save('jira-front.timelinePx', n) }
+  const preset = (Object.keys(PX_PER_DAY) as Zoom[]).find((z) => PX_PER_DAY[z] === px) ?? ''
+  // Width of the sticky name column, resizable by its right border.
+  const [left, setLeftState] = useState<number>(() => load('jira-front.timelineNameWidth', 340))
+  const setLeft = (n: number) => { setLeftState(n); save('jira-front.timelineNameWidth', n) }
   const [labels, setLabelsState] = useState<string[]>(() => load('jira-front.timelineLabels', []))
   const setLabels = (l: string[]) => { setLabelsState(l); save('jira-front.timelineLabels', l) }
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -65,20 +69,51 @@ export default function Timeline({ meta, sprintField, boardId, onBoardChange, se
   const today = localDay(new Date())
   const sprints = [...(closedSprints.data ?? []), ...(openSprints.data ?? [])].filter((s) => s.startDate && s.endDate)
   const range = viewRange([...epics.map(epicSpan), ...sprints.map((s) => ({ start: localDay(s.startDate!), end: localDay(s.completeDate ?? s.endDate!), kind: 'sprint' as const }))], today)
-  const px = PX_PER_DAY[zoom]
-  const x = (day: string) => (dayNum(day) - dayNum(range.from)) * px
-  const width = x(range.to) + px
-  const head = ticks(range.from, range.to, zoom)
-
-  // Scroll to today when a board's data first arrives or the zoom changes.
+  // The axis always reaches the right edge of the window: past the last bar it runs on into empty months.
   const scroller = useRef<HTMLDivElement>(null)
+  const [viewWidth, setViewWidth] = useState(0)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setViewWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [data.data])
+  const fill = addDays(range.from, Math.floor((viewWidth - left) / px) - 1)
+  const to = fill > range.to ? fill : range.to
+  const x = (day: string) => (dayNum(day) - dayNum(range.from)) * px
+  const width = x(to) + px
+  const head = ticks(range.from, to, tickZoom(px))
+  const scrollToToday = () => scroller.current && (scroller.current.scrollLeft = Math.max(0, x(today) - 120))
+
+  // Scroll to today when a board's data first arrives or a preset is picked.
   const scrolledFor = useRef('')
   useEffect(() => {
-    const id = `${project}|${zoom}`
-    if (!data.data || !scroller.current || scrolledFor.current === id) return
+    const id = `${project}|${preset}`
+    if (!data.data || !scroller.current || scrolledFor.current === id || !preset) return
     scrolledFor.current = id
-    scroller.current.scrollLeft = Math.max(0, x(today) - 120)
+    scrollToToday()
   })
+
+  // Dragging the date header stretches the scale; the grabbed day follows the pointer.
+  const stretchAxis = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const grabbed = e.clientX - e.currentTarget.getBoundingClientRect().left, startX = e.clientX, startPx = px
+    const move = (ev: PointerEvent) => setPx(stretch(startPx, grabbed, ev.clientX - startX))
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const resizeNames = (e: React.PointerEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX, start = left
+    const move = (ev: PointerEvent) => setLeft(Math.min(800, Math.max(160, start + ev.clientX - startX)))
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   const allLabels = [...new Set((data.data?.epics ?? []).flatMap((e) => e.fields.labels))].sort()
   const toggle = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n })
@@ -90,7 +125,8 @@ export default function Timeline({ meta, sprintField, boardId, onBoardChange, se
           {!boardId && <option value="">Choose a board…</option>}
           {boards.data?.map((b) => <option key={b.id} value={b.id}>{b.location?.projectKey ? `${b.location.projectKey} · ` : ''}{b.name}</option>)}
         </select>
-        <select value={zoom} onChange={(e) => setZoom(e.target.value as Zoom)}>
+        <select value={preset} title="Or drag the date header to stretch the scale" onChange={(e) => e.target.value && setPx(PX_PER_DAY[e.target.value as Zoom])}>
+          {!preset && <option value="">Custom</option>}
           <option value="weeks">Weeks</option>
           <option value="months">Months</option>
           <option value="quarters">Quarters</option>
@@ -98,7 +134,7 @@ export default function Timeline({ meta, sprintField, boardId, onBoardChange, se
         <MultiSelect label="Labels" options={allLabels.map((l) => ({ value: l, label: l }))} selected={labels} onChange={setLabels} />
         <button type="button" className="link" onClick={() => setExpanded(new Set(epics.map((e) => e.key)))}>Expand all</button>
         <button type="button" className="link" onClick={() => setExpanded(new Set())}>Collapse all</button>
-        <button type="button" onClick={() => scroller.current && (scroller.current.scrollLeft = Math.max(0, x(today) - 120))}>Today</button>
+        <button type="button" onClick={scrollToToday}>Today</button>
         <span className="muted small">
           {data.isFetching ? 'Loading…' : `${epics.length} epics`}{edit.isPending && ' · saving…'}
           {!startField && ' · no Start date field: dragging sets Due date only'}
@@ -109,10 +145,10 @@ export default function Timeline({ meta, sprintField, boardId, onBoardChange, se
       {data.error && <p className="error">{String(data.error)}</p>}
       {data.data && (
         <div className="tl-scroll" ref={scroller}>
-          <div className="tl-inner" style={{ width: LEFT + width }}>
+          <div className="tl-inner" style={{ width: left + width, '--tl-left': `${left}px` } as React.CSSProperties}>
             <div className="tl-head">
-              <div className="tl-corner" style={{ width: LEFT }}>Epic</div>
-              <div className="tl-axis" style={{ width }}>
+              <div className="tl-corner">Epic<i className="tl-resize" title="Drag to resize" onPointerDown={resizeNames} /></div>
+              <div className="tl-axis" style={{ width }} onPointerDown={stretchAxis} title="Drag to stretch or squeeze the time scale">
                 <div className="tl-major">{head.major.map((t) => <span key={t.day} style={{ left: x(t.day) }}>{t.label}</span>)}</div>
                 <div className="tl-minor">{head.minor.map((t) => <span key={t.day} style={{ left: x(t.day) }}>{t.label}</span>)}</div>
                 <div className="tl-sprints">
@@ -121,7 +157,7 @@ export default function Timeline({ meta, sprintField, boardId, onBoardChange, se
               </div>
             </div>
             <div className="tl-body">
-              <div className="tl-overlay" style={{ left: LEFT, width }}>
+              <div className="tl-overlay" style={{ left, width }}>
                 {head.major.map((t) => <i key={t.day} className="tl-line" style={{ left: x(t.day) }} />)}
                 {head.minor.map((t) => <i key={t.day} className="tl-line minor" style={{ left: x(t.day) }} />)}
                 <i className="tl-today" style={{ left: x(today) + px / 2 }} title={`Today, ${today}`} />

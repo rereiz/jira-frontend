@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dragSpan, ownSpan, ticks, unionSpan, viewRange } from './timeline'
+import { addDays, dragSpan, MAX_PX, MIN_PX, ownSpan, stretch, tickZoom, ticks, unionSpan, viewRange } from './timeline'
 
 describe('ownSpan', () => {
   const f = (o: Record<string, unknown>) => ({ duedate: null, ...o })
@@ -59,5 +59,18 @@ describe('viewRange and ticks', () => {
     const q = ticks('2026-09-01', '2027-01-31', 'quarters')
     expect(q.major.map((t) => t.label)).toEqual(['Q4 2026', 'Q1 2027'])
     expect(q.minor.map((t) => t.label)).toEqual(['Sep', 'Oct', 'Nov', 'Dec', 'Jan'])
+  })
+})
+
+describe('stretch and tickZoom', () => {
+  it('keeps the grabbed day under the pointer, within limits', () => {
+    expect(stretch(6, 600, 300)).toBe(9) // day 100 moves from 600 px to 900 px
+    expect(stretch(6, 600, -300)).toBe(3)
+    expect(stretch(6, 600, -700)).toBe(MIN_PX)
+    expect(stretch(60, 600, 600)).toBe(MAX_PX)
+    expect(stretch(6, 0, 50)).toBe(6)
+  })
+  it('picks ticks that fit the scale', () => {
+    expect([24, 10, 6, 3, 2, 0.5].map(tickZoom)).toEqual(['weeks', 'weeks', 'months', 'months', 'quarters', 'quarters'])
   })
 })

@@ -11,6 +11,16 @@ export type Span = {
 }
 export type Zoom = 'weeks' | 'months' | 'quarters'
 export const PX_PER_DAY: Record<Zoom, number> = { weeks: 24, months: 6, quarters: 2 }
+export const MIN_PX = 0.5, MAX_PX = 80
+
+/** Which header ticks suit a scale: week numbers once a week is wide enough to label, quarters when
+ *  months get too narrow for their names. */
+export const tickZoom = (px: number): Zoom => (px >= 10 ? 'weeks' : px >= 3 ? 'months' : 'quarters')
+
+/** The scale after grabbing the axis `grabbed` px from its start and dragging `dx` px: the grabbed day
+ *  follows the pointer. */
+export const stretch = (px: number, grabbed: number, dx: number) =>
+  Math.min(MAX_PX, Math.max(MIN_PX, grabbed > 0 ? (px * (grabbed + dx)) / grabbed : px))
 
 export const dayNum = (day: string) => { const [y, m, d] = day.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86_400_000 }
 export const fromDayNum = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10)
