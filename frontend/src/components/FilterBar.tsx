@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type RefObject } from 'react'
-import { assignableUsers, fetchActiveAssignees, fetchProjectStatuses, splitActive, type Issue, type Meta, type Sprint } from '../api'
+import { accountField, assignableUsers, fetchAccounts, fetchActiveAssignees, fetchComponents, fetchProjectStatuses, splitActive, type Issue, type Meta, type Sprint } from '../api'
 import { CATEGORY_NAMES, defaultFilter, type FilterState, type NegatableFilter, type OrderField, type StatusCategory } from '../jql'
 import { epicsForLabels } from '../epiclist'
 import type { SavedView } from '../views'
@@ -133,6 +133,14 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
     ],
     filter.labels,
   )
+  // Saved views from before these two filters existed lack the keys.
+  const selComponents = filter.components ?? []
+  const selAccounts = filter.accounts ?? []
+  const components = useQuery({ queryKey: ['components'], queryFn: fetchComponents, staleTime: 10 * 60_000 })
+  const componentOptions: Option[] = keepSelected((components.data ?? []).map((c) => ({ value: c, label: c })), selComponents)
+  const accountId = accountField(meta)?.id
+  const accounts = useQuery({ queryKey: ['accounts', accountId], queryFn: () => fetchAccounts(accountId!), enabled: !!accountId, staleTime: 10 * 60_000 })
+  const accountOptions: Option[] = keepSelected((accounts.data ?? []).map((a) => ({ value: a.id, label: a.name })), selAccounts)
   const epicOptions: Option[] = [
     { value: 'none', label: 'No epic', group: 'Special' },
     // Narrowed to epics carrying the chosen labels (or none of them with "is not"); chosen epics stay.
@@ -228,6 +236,8 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
             </button>
           )}
         </span>
+        <MultiSelect label="Components" options={componentOptions} selected={selComponents} onChange={(v) => set('components', v)} {...negProps('components')} />
+        {accountId && <MultiSelect label="Account" options={accountOptions} selected={selAccounts} onChange={(v) => set('accounts', v)} {...negProps('accounts')} />}
         <input
           ref={textRef}
           className="text"

@@ -54,6 +54,20 @@ describe('matchesQuick', () => {
     expect(matchesQuick(withEpic, q({ labels: ['A'] }))).toBe(true) // case-insensitive
     expect(matchesQuick(withEpic, q({ labels: ['z'] }))).toBe(false)
   })
+  it('filters by component (any of) and Tempo account, with "not"', () => {
+    const c = issue('ABC-5', '1', { components: [{ id: '1', name: 'qbank' }, { id: '2', name: 'qportal' }], customfield_1: { id: 2, value: 'Roadmap' } })
+    const bare = issue('ABC-6', '1')
+    expect(matchesQuick(c, q({ components: ['qportal', 'x'] }))).toBe(true)
+    expect(matchesQuick(c, q({ components: ['x'] }))).toBe(false)
+    expect(matchesQuick(bare, q({ components: ['qbank'] }))).toBe(false)
+    expect(matchesQuick(c, q({ components: ['qbank'], componentsNot: true }))).toBe(false)
+    expect(matchesQuick(bare, q({ components: ['qbank'], componentsNot: true }))).toBe(true)
+    expect(matchesQuick(c, q({ accounts: ['2'], accountField: 'customfield_1' }))).toBe(true)
+    expect(matchesQuick(c, q({ accounts: ['3'], accountField: 'customfield_1' }))).toBe(false)
+    expect(matchesQuick(bare, q({ accounts: ['2'], accountField: 'customfield_1' }))).toBe(false)
+    expect(matchesQuick(c, q({ accounts: ['2'], accountsNot: true, accountField: 'customfield_1' }))).toBe(false)
+    expect(matchesQuick(bare, q({ accounts: ['2'], accountsNot: true, accountField: 'customfield_1' }))).toBe(true)
+  })
   it('negates epic and labels: excludes matching cards, keeps the rest', () => {
     const withEpic = issue('ABC-3', '1', { parent: { id: '1', key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a', 'b'] })
     const bare = issue('ABC-4', '1')

@@ -14,6 +14,8 @@ export type FilterState = {
   sprint: SprintFilter
   labels: string[]
   labelsMode: 'any' | 'all'
+  components: string[] // component names
+  accounts: string[] // Tempo account ids
   text: string
   updatedWithinDays: number | null
   unresolvedOnly: boolean
@@ -23,7 +25,7 @@ export type FilterState = {
   negate: NegatableFilter[]
 }
 
-export type NegatableFilter = 'status' | 'issueTypes' | 'labels' | 'epics'
+export type NegatableFilter = 'status' | 'issueTypes' | 'labels' | 'epics' | 'components' | 'accounts'
 
 export const defaultFilter: FilterState = {
   involvement: 'mine',
@@ -36,6 +38,8 @@ export const defaultFilter: FilterState = {
   sprint: 'any',
   labels: [],
   labelsMode: 'any',
+  components: [],
+  accounts: [],
   text: '',
   updatedWithinDays: null,
   unresolvedOnly: true,
@@ -73,8 +77,9 @@ export function issueKeys(text: string): string[] | null {
   return [...new Set(parts.map((p) => p.toUpperCase()))]
 }
 
-/** `variants` (from labelVariants) lets a selected label match every spelling Jira has of it. */
-export function toJql(s: FilterState, variants: Record<string, string[]> = {}): { jql: string; bounded: boolean } {
+/** `variants` (from labelVariants) lets a selected label match every spelling Jira has of it.
+ *  `accountField` is the Tempo Account field's name: its JQL only works as `<name>.id`, not as `cf[…]`. */
+export function toJql(s: FilterState, variants: Record<string, string[]> = {}, accountField = 'Account'): { jql: string; bounded: boolean } {
   if (s.raw !== null) return { jql: s.raw, bounded: true }
   // Typing an issue key means "show me that issue and its children": `text ~` never matches keys, and other
   // filters would only hide it. Children still honour "unresolved only".
@@ -133,6 +138,11 @@ export function toJql(s: FilterState, variants: Record<string, string[]> = {}): 
       else other.push(`labels in ${list(s.labels.flatMap(spellings))}`)
     }
   }
+  // Saved views from before these two filters existed lack the keys. Unset values are kept by "is not".
+  const components = s.components ?? []
+  if (components.length) other.push(not('components') ? `(component not in ${list(components)} OR component is EMPTY)` : `component in ${list(components)}`)
+  const accounts = (s.accounts ?? []).filter((id) => /^\d+$/.test(id)).join(', ')
+  if (accounts) other.push(not('accounts') ? `(${accountField}.id not in (${accounts}) OR ${accountField} is EMPTY)` : `${accountField}.id in (${accounts})`)
   if (s.text.trim()) restrictive.push(`text ~ ${quote(s.text.trim())}`)
   if (s.updatedWithinDays) restrictive.push(`updated >= -${s.updatedWithinDays}d`)
   if (s.unresolvedOnly) other.push('resolution is EMPTY')

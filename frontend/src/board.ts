@@ -37,10 +37,15 @@ export type QuickFilter = {
   labels: string[] // any of, case-insensitive; empty = any
   epicsNot?: boolean // exclude the selected epics instead
   labelsNot?: boolean // exclude cards carrying any selected label instead
+  components?: string[] // component names, any of; empty = any
+  componentsNot?: boolean
+  accounts?: string[] // Tempo account ids; empty = any
+  accountsNot?: boolean
+  accountField?: string // id of the Tempo Account field
 }
 
 /** Client-side quick filter for cards. */
-export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epicsNot = false, labelsNot = false }: QuickFilter): boolean {
+export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epicsNot = false, labelsNot = false, components = [], componentsNot = false, accounts = [], accountsNot = false, accountField }: QuickFilter): boolean {
   const a = issue.fields.assignee?.accountId
   if (assignee === 'unassigned' ? a !== undefined : assignee !== 'any' && a !== assignee) return false
   const parent = issue.fields.parent?.key
@@ -49,6 +54,11 @@ export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epic
   if (labels.length) {
     const want = labels.map((l) => l.toLowerCase())
     if (issue.fields.labels.some((l) => want.includes(l.toLowerCase())) === labelsNot) return false
+  }
+  if (components.length && (issue.fields.components ?? []).some((c) => components.includes(c.name)) === componentsNot) return false
+  if (accounts.length) {
+    const id = accountField ? (issue.fields[accountField] as { id: number | string } | null | undefined)?.id : undefined
+    if ((id != null && accounts.includes(String(id))) === accountsNot) return false
   }
   const q = text.trim().toLowerCase()
   if (!q) return true

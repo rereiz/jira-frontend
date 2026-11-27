@@ -79,6 +79,21 @@ describe('toJql', () => {
     })
   })
 
+  it('components and Tempo accounts: in, not in (keeping empties), never bounding', () => {
+    expect(toJql(f({ projects: ['ABC'], components: ['qbank', 'a "b"'] })).jql).toBe('project in ("ABC") AND component in ("qbank", "a \\"b\\"") ORDER BY updated DESC')
+    expect(toJql(f({ projects: ['ABC'], components: ['qbank'], negate: ['components'] })).jql).toBe(
+      'project in ("ABC") AND (component not in ("qbank") OR component is EMPTY) ORDER BY updated DESC',
+    )
+    // The Tempo Account field only answers to "<field name>.id"; ids are numbers, anything else is dropped.
+    expect(toJql(f({ projects: ['ABC'], accounts: ['2', '3', 'x) OR 1=1'] })).jql).toBe('project in ("ABC") AND Account.id in (2, 3) ORDER BY updated DESC')
+    expect(toJql(f({ projects: ['ABC'], accounts: ['2'], negate: ['accounts'] }), {}, 'Konto').jql).toBe(
+      'project in ("ABC") AND (Konto.id not in (2) OR Konto is EMPTY) ORDER BY updated DESC',
+    )
+    expect(toJql(f({ components: ['qbank'], accounts: ['2'] })).bounded).toBe(false)
+    // views saved before these filters existed lack the keys
+    expect(toJql({ ...f({ projects: ['ABC'] }), components: undefined, accounts: undefined } as unknown as FilterState).jql).toBe('project in ("ABC") ORDER BY updated DESC')
+  })
+
   it('sprint variants', () => {
     expect(toJql(f({ sprint: 'active' })).jql).toBe('sprint in openSprints() ORDER BY updated DESC')
     expect(toJql(f({ sprint: 'future' })).jql).toBe('sprint in futureSprints() ORDER BY updated DESC')

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { copyText } from '../prompt'
-import { doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
+import { accountField, doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
 import { loadHiddenColumns, matchesQuick, pickTransition, placeIssues, saveHiddenColumns, toggleColumn } from '../board'
 import { cardColor, type CardColor } from '../cardcolor'
 import { refreshAfterEdit } from '../refresh'
@@ -9,7 +9,7 @@ import MultiSelect from './MultiSelect'
 import { initials, labelStyle, SubtaskBadge } from './ResultList'
 
 /** Board filters kept by the app across view switches. No assignee chosen yet means "me". */
-export type BoardQuick = { assignee?: string; labels: string[]; labelsNot?: boolean }
+export type BoardQuick = { assignee?: string; labels: string[]; labelsNot?: boolean; components?: string[]; componentsNot?: boolean; accounts?: string[]; accountsNot?: boolean }
 
 type Props = {
   meta: Meta
@@ -33,9 +33,10 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   const [sprintChoice, setSprintChoice] = useState<number | null>(null)
   const active = sprints.data?.find((s) => s.state === 'active')
   const sprintId = sprints.data && sprints.data.length > 0 ? (sprintChoice && sprints.data.some((s) => s.id === sprintChoice) ? sprintChoice : active?.id ?? sprints.data[0].id) : null
+  const accountId = accountField(meta)?.id
   const issues = useQuery({
-    queryKey: ['boardIssues', boardId, sprintId, sprintField],
-    queryFn: () => fetchBoardIssues(boardId!, sprintId, sprintField),
+    queryKey: ['boardIssues', boardId, sprintId, sprintField, accountId],
+    queryFn: () => fetchBoardIssues(boardId!, sprintId, sprintField, accountId),
     enabled: !!boardId && sprints.data !== undefined,
     staleTime: 30_000,
   })
@@ -89,7 +90,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
       }
     }
   }
-  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, labels, epicsNot, labelsNot: quick.labelsNot }))
+  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, labels, epicsNot, labelsNot: quick.labelsNot, components: quick.components, componentsNot: quick.componentsNot, accounts: quick.accounts, accountsNot: quick.accountsNot, accountField: accountId }))
   const me = meta.myself.accountId
   const all = issues.data ?? []
   const epicOptions = [
@@ -102,6 +103,15 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   const labelOptions = [...new Map(all.flatMap((i) => i.fields.labels).map((l) => [l.toLowerCase(), l] as [string, string]).reverse()).values()]
     .sort((a, b) => a.localeCompare(b))
     .map((l) => ({ value: l, label: l }))
+  const componentOptions = [...new Set(all.flatMap((i) => (i.fields.components ?? []).map((c) => c.name)))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((c) => ({ value: c, label: c }))
+  const accountOptions = [...new Map(all.flatMap((i) => {
+    const a = accountId ? (i.fields[accountId] as { id: number | string; value?: string } | null | undefined) : null
+    return a ? [[String(a.id), a.value ?? String(a.id)] as [string, string]] : []
+  }))]
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([value, label]) => ({ value, label }))
   const assignees = [...new Map((issues.data ?? []).flatMap((i) => (i.fields.assignee ? [[i.fields.assignee.accountId, i.fields.assignee]] : [])) as [string, NonNullable<Issue['fields']['assignee']>][]).values()]
     .filter((u) => u.accountId !== me)
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
@@ -144,6 +154,8 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
         </select>
         <MultiSelect label="Epic" options={epicOptions} selected={epics} onChange={setEpics} negated={epicsNot} onNegate={setEpicsNot} />
         <MultiSelect label="Labels" options={labelOptions} selected={labels} onChange={setLabels} negated={quick.labelsNot} onNegate={(n) => onQuickChange({ ...quick, labelsNot: n })} />
+        <MultiSelect label="Components" options={componentOptions} selected={quick.components ?? []} onChange={(v) => onQuickChange({ ...quick, components: v })} negated={quick.componentsNot} onNegate={(n) => onQuickChange({ ...quick, componentsNot: n })} />
+        {accountId && <MultiSelect label="Account" options={accountOptions} selected={quick.accounts ?? []} onChange={(v) => onQuickChange({ ...quick, accounts: v })} negated={quick.accountsNot} onNegate={(n) => onQuickChange({ ...quick, accountsNot: n })} />}
         <span className="muted">
           {issues.isFetching ? 'Loading…' : issues.data ? `${issues.data.length} issues` : ''}
           {move.isPending && ' · moving…'}

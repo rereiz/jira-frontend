@@ -63,6 +63,9 @@ export const fetchMeta = (refresh = false) => request<Meta>(`/api/meta${refresh 
 export const SPRINT_SCHEMA = 'com.pyxis.greenhopper.jira:gh-sprint'
 export const sprintFieldId = (meta: Meta) => meta.fields.find((f) => f.schema?.custom === SPRINT_SCHEMA)?.id
 
+/** The Tempo Account field (Forge), when the site has one. */
+export const accountField = (meta: Meta) => meta.fields.find((f) => f.schema?.custom?.endsWith('/static/account'))
+
 export type IssueFields = {
   summary: string
   status: Status
@@ -77,6 +80,7 @@ export type IssueFields = {
   project: { key: string; name: string }
   parent?: { id: string; key: string; fields: { summary: string; issuetype: Named } }
   subtasks?: Subtask[]
+  components?: { id: string; name: string }[]
   description?: unknown
   [custom: string]: unknown
 }
@@ -194,6 +198,11 @@ export async function fetchAccounts(fieldId: string, maxIssues = 1000): Promise<
   } while (token && n < maxIssues)
   return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** Every component name on the site, from Jira's JQL suggestions. */
+export const fetchComponents = () =>
+  jira<{ results: { displayName: string }[] }>('rest/api/3/jql/autocompletedata/suggestions?fieldName=component&fieldValue=')
+    .then((r) => [...new Set(r.results.map((c) => c.displayName))].sort((a, b) => a.localeCompare(b)))
 
 /** Atlassian teams for a Team field, from Jira's JQL suggestions (value = team id). */
 export const fetchTeams = (fieldId: string) =>
@@ -360,8 +369,8 @@ export const fetchBoardSprints = (boardId: number) =>
   fetchSprints(boardId).then((r) => r.values).catch((e) => (e instanceof JiraError && e.status === 400 ? [] : Promise.reject(e)))
 
 /** Issues on a board (rank order): the given sprint's, or for boards without sprints everything not done long ago. */
-export async function fetchBoardIssues(boardId: number, sprintId: number | null, sprintField: string | undefined, maxIssues = 500): Promise<Issue[]> {
-  const fields = (sprintField ? [...BASE_FIELDS, sprintField] : BASE_FIELDS).join(',')
+export async function fetchBoardIssues(boardId: number, sprintId: number | null, sprintField: string | undefined, accountField?: string, maxIssues = 500): Promise<Issue[]> {
+  const fields = [...BASE_FIELDS, 'components', sprintField, accountField].filter(Boolean).join(',')
   const base = sprintId
     ? `rest/agile/1.0/board/${boardId}/sprint/${sprintId}/issue?fields=${fields}`
     : `rest/agile/1.0/board/${boardId}/issue?fields=${fields}&jql=${encodeURIComponent('statusCategory != Done OR resolved >= -14d')}`

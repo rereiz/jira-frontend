@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { approximateCount, fetchChildren, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
+import { accountField, approximateCount, fetchChildren, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
 import Board, { type BoardQuick } from './components/Board'
 import BulkBar from './components/BulkBar'
 import CreateIssue from './components/CreateIssue'
@@ -89,7 +89,7 @@ export default function App() {
   }
 
   const variants = useMemo(() => labelVariants(meta.data?.labels ?? []), [meta.data])
-  const { jql, bounded } = toJql(filter, variants)
+  const { jql, bounded } = toJql(filter, variants, meta.data ? accountField(meta.data)?.name : undefined)
   const results = useInfiniteQuery({
     queryKey: ['search', jql, sprintField],
     queryFn: ({ pageParam }) => search(jql, sprintField, pageParam),
