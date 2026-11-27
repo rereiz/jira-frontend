@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { parseBoardAssignees } from './board'
 import { accountField, approximateCount, fetchChildren, fetchEpics, fetchMeta, fetchRankOrder, fetchSprints, rankIssues, search, sprintFieldId, type RankPlan, type Sprint } from './api'
 import Board, { type BoardQuick } from './components/Board'
 import BulkBar from './components/BulkBar'
@@ -47,11 +48,11 @@ export default function App() {
   // Board quick filters live here so they survive switching to List or Reports and back; the assignee is
   // also kept in the browser so it survives a reload.
   const [boardQuick, setBoardQuickState] = useState<BoardQuick>(() => {
-    try { return { labels: [], assignee: localStorage.getItem('jira-front.boardAssignee') ?? undefined } } catch { return { labels: [] } }
+    try { return { labels: [], assignees: parseBoardAssignees(localStorage.getItem('jira-front.boardAssignee')) } } catch { return { labels: [] } }
   })
   const setBoardQuick = (q: BoardQuick) => {
     setBoardQuickState(q)
-    try { if (q.assignee) localStorage.setItem('jira-front.boardAssignee', q.assignee) } catch { /* storage blocked */ }
+    try { if (q.assignees) localStorage.setItem('jira-front.boardAssignee', JSON.stringify(q.assignees)) } catch { /* storage blocked */ }
   }
   type View = 'list' | 'board' | 'timeline' | 'planning' | 'reports'
   const [view, setView] = useState<View>(() => { const v = localStorage.getItem('jira-front.view'); return v === 'board' || v === 'timeline' || v === 'planning' || v === 'reports' ? v : 'list' })

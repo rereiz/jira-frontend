@@ -1,5 +1,8 @@
 export type StatusCategory = 'new' | 'indeterminate' | 'done'
-export type Assignee = 'any' | 'me' | 'unassigned' | { accountId: string; displayName: string }
+export type AssigneeChoice = 'me' | 'unassigned' | { accountId: string; displayName: string }
+/** Any of the choices; none = anyone. Views saved before several could be chosen hold one choice or 'any'. */
+export type Assignee = AssigneeChoice[] | AssigneeChoice | 'any'
+export const assigneeList = (a: Assignee | undefined): AssigneeChoice[] => (Array.isArray(a) ? a : !a || a === 'any' ? [] : [a])
 export type SprintFilter = 'any' | 'active' | 'future' | 'none' | { id: number; name: string }
 export type OrderField = 'updated' | 'created' | 'priority' | 'Rank' | 'status' | 'key'
 
@@ -29,7 +32,7 @@ export type NegatableFilter = 'status' | 'issueTypes' | 'labels' | 'epics' | 'co
 
 export const defaultFilter: FilterState = {
   involvement: 'mine',
-  assignee: 'any',
+  assignee: [],
   projects: [],
   statusCategories: [],
   statuses: [],
@@ -95,9 +98,13 @@ export function toJql(s: FilterState, variants: Record<string, string[]> = {}, a
   const other: string[] = []
 
   if (s.involvement === 'mine') restrictive.push(MINE)
-  if (s.assignee === 'me') restrictive.push('assignee = currentUser()')
-  else if (s.assignee === 'unassigned') restrictive.push('assignee is EMPTY')
-  else if (typeof s.assignee === 'object') restrictive.push(`assignee = ${quote(s.assignee.accountId)}`)
+  const who = assigneeList(s.assignee)
+  const people = who.flatMap((a) => (a === 'me' ? ['currentUser()'] : typeof a === 'object' ? [quote(a.accountId)] : []))
+  const assignee = [
+    ...(people.length === 1 ? [`assignee = ${people[0]}`] : people.length ? [`assignee in (${people.join(', ')})`] : []),
+    ...(who.includes('unassigned') ? ['assignee is EMPTY'] : []),
+  ]
+  if (assignee.length) restrictive.push(assignee.length > 1 ? `(${assignee.join(' OR ')})` : assignee[0])
   const not = (f: NegatableFilter) => (s.negate ?? []).includes(f)
   const op = (f: NegatableFilter) => (not(f) ? 'not in' : 'in')
   if (s.projects.length) restrictive.push(`project in ${list(s.projects)}`)

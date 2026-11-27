@@ -9,7 +9,7 @@ import MultiSelect from './MultiSelect'
 import { initials, labelStyle, SubtaskBadge } from './ResultList'
 
 /** Board filters kept by the app across view switches. No assignee chosen yet means "me". */
-export type BoardQuick = { assignee?: string; labels: string[]; labelsNot?: boolean; components?: string[]; componentsNot?: boolean; accounts?: string[]; accountsNot?: boolean }
+export type BoardQuick = { assignees?: string[]; labels: string[]; labelsNot?: boolean; components?: string[]; componentsNot?: boolean; accounts?: string[]; accountsNot?: boolean }
 
 type Props = {
   meta: Meta
@@ -42,8 +42,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   })
 
   const [text, setText] = useState('')
-  const assignee = quick.assignee ?? meta.myself.accountId
-  const setAssignee = (a: string) => onQuickChange({ ...quick, assignee: a })
+  const assignees = quick.assignees ?? [meta.myself.accountId]
   const [epics, setEpics] = useState<string[]>([])
   const [epicsNot, setEpicsNot] = useState(false)
   const labels = quick.labels
@@ -91,7 +90,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
     }
   }
   const board = boardEpics(issues.data ?? [])
-  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, epicOf: board.epicOf, labels, epicsNot, labelsNot: quick.labelsNot, components: quick.components, componentsNot: quick.componentsNot, accounts: quick.accounts, accountsNot: quick.accountsNot, accountField: accountId }))
+  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignees, epics, epicOf: board.epicOf, labels, epicsNot, labelsNot: quick.labelsNot, components: quick.components, componentsNot: quick.componentsNot, accounts: quick.accounts, accountsNot: quick.accountsNot, accountField: accountId }))
   const me = meta.myself.accountId
   const all = issues.data ?? []
   const epicOptions = [
@@ -113,7 +112,7 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
   }))]
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([value, label]) => ({ value, label }))
-  const assignees = [...new Map((issues.data ?? []).flatMap((i) => (i.fields.assignee ? [[i.fields.assignee.accountId, i.fields.assignee]] : [])) as [string, NonNullable<Issue['fields']['assignee']>][]).values()]
+  const others = [...new Map((issues.data ?? []).flatMap((i) => (i.fields.assignee ? [[i.fields.assignee.accountId, i.fields.assignee]] : [])) as [string, NonNullable<Issue['fields']['assignee']>][]).values()]
     .filter((u) => u.accountId !== me)
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
 
@@ -143,16 +142,17 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
           </select>
         )}
         <input placeholder="Quick filter…" value={text} onChange={(e) => setText(e.target.value)} />
-        <select value={assignee} className={assignee !== 'any' ? 'active' : ''} onChange={(e) => setAssignee(e.target.value)} title="Show cards assigned to">
-          <option value="any">Assignee: anyone</option>
-          <option value={me}>Assignee: me</option>
-          <option value="unassigned">Assignee: unassigned</option>
-          {assignees.length > 0 && (
-            <optgroup label="On this board">
-              {assignees.map((u) => <option key={u.accountId} value={u.accountId}>{u.displayName}</option>)}
-            </optgroup>
-          )}
-        </select>
+        <MultiSelect
+          label="Assignee"
+          options={[
+            { value: me, label: 'Me' },
+            { value: 'unassigned', label: 'Unassigned' },
+            ...others.map((u) => ({ value: u.accountId, label: u.displayName, group: 'On this board' })),
+            ...assignees.filter((a) => a !== me && a !== 'unassigned' && !others.some((u) => u.accountId === a)).map((a) => ({ value: a, label: 'Not on this board', group: 'Selected' })),
+          ]}
+          selected={assignees}
+          onChange={(v) => onQuickChange({ ...quick, assignees: v })}
+        />
         <MultiSelect label="Epic" options={epicOptions} selected={epics} onChange={setEpics} negated={epicsNot} onNegate={setEpicsNot} />
         <MultiSelect label="Labels" options={labelOptions} selected={labels} onChange={setLabels} negated={quick.labelsNot} onNegate={(n) => onQuickChange({ ...quick, labelsNot: n })} />
         <MultiSelect label="Components" options={componentOptions} selected={quick.components ?? []} onChange={(v) => onQuickChange({ ...quick, components: v })} negated={quick.componentsNot} onNegate={(n) => onQuickChange({ ...quick, componentsNot: n })} />

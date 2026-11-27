@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type RefObject } from 'react'
 import { accountField, assignableUsers, fetchAccounts, fetchActiveAssignees, fetchComponents, fetchProjectStatuses, splitActive, type Issue, type Meta, type Sprint } from '../api'
-import { CATEGORY_NAMES, defaultFilter, type FilterState, type NegatableFilter, type OrderField, type StatusCategory } from '../jql'
+import { assigneeList, CATEGORY_NAMES, defaultFilter, type AssigneeChoice, type FilterState, type NegatableFilter, type OrderField, type StatusCategory } from '../jql'
 import { epicsForLabels } from '../epiclist'
 import type { SavedView } from '../views'
 import MultiSelect, { type Option } from './MultiSelect'
@@ -148,13 +148,20 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
     ...filter.epics.filter((k) => k !== 'none' && !epics.some((e) => e.key === k)).map((k) => ({ value: k, label: k, group: 'Epics' })),
   ]
 
-  const assigneeValue = typeof filter.assignee === 'object' ? `u:${filter.assignee.accountId}` : filter.assignee
-  const onAssignee = (v: string) => {
-    if (v.startsWith('u:')) {
-      const u = allPeople.find((u) => u.accountId === v.slice(2))
-      if (u) set('assignee', { accountId: u.accountId, displayName: u.displayName })
-    } else set('assignee', v as 'any' | 'me' | 'unassigned')
-  }
+  const who = assigneeList(filter.assignee)
+  const chosenPeople = who.filter((a) => typeof a === 'object')
+  const assigneeOptions: Option[] = [
+    { value: 'me', label: 'Me' },
+    { value: 'unassigned', label: 'Unassigned' },
+    ...people.active.map((u) => ({ value: `u:${u.accountId}`, label: u.displayName, group: `Active in ${assigneeProjects.join(', ')}` })),
+    ...people.others.map((u) => ({ value: `u:${u.accountId}`, label: u.displayName, group: 'Other assignable' })),
+    ...chosenPeople.filter((a) => !allPeople.some((u) => u.accountId === a.accountId)).map((a) => ({ value: `u:${a.accountId}`, label: a.displayName, group: 'Selected' })),
+  ]
+  const onAssignee = (vals: string[]) => set('assignee', vals.flatMap((v): AssigneeChoice[] => {
+    if (v === 'me' || v === 'unassigned') return [v]
+    const u = [...allPeople, ...chosenPeople].find((u) => `u:${u.accountId}` === v)
+    return u ? [{ accountId: u.accountId, displayName: u.displayName }] : []
+  }))
 
   const sprintValue = typeof filter.sprint === 'object' ? `s:${filter.sprint.id}` : filter.sprint
   const onSprint = (v: string) => {
@@ -196,24 +203,7 @@ export default function FilterBar({ filter, onChange, meta, jql, bounded, sprint
           <option value="mine">Involving: me</option>
           <option value="any">Involving: anyone</option>
         </select>
-        <select value={assigneeValue} className={filter.assignee !== 'any' ? 'active' : ''} onChange={(e) => onAssignee(e.target.value)}>
-          <option value="any">Assignee: any</option>
-          <option value="me">Assignee: me</option>
-          <option value="unassigned">Assignee: unassigned</option>
-          {typeof filter.assignee === 'object' && !allPeople.some((u) => u.accountId === (filter.assignee as { accountId: string }).accountId) && (
-            <option value={assigneeValue}>{filter.assignee.displayName}</option>
-          )}
-          {people.active.length > 0 && (
-            <optgroup label={`Active in ${assigneeProjects.join(', ')}`}>
-              {people.active.map((u) => <option key={u.accountId} value={`u:${u.accountId}`}>{u.displayName}</option>)}
-            </optgroup>
-          )}
-          {people.others.length > 0 && (
-            <optgroup label="Other assignable">
-              {people.others.map((u) => <option key={u.accountId} value={`u:${u.accountId}`}>{u.displayName}</option>)}
-            </optgroup>
-          )}
-        </select>
+        <MultiSelect label="Assignee" options={assigneeOptions} selected={who.map((a) => (typeof a === 'object' ? `u:${a.accountId}` : a))} onChange={onAssignee} />
         <MultiSelect label="Project" options={projectOptions} selected={filter.projects} onChange={(v) => set('projects', v)} />
         <MultiSelect label="Status" options={statusOptions} selected={statusSelected} onChange={onStatus} {...negProps('status')} />
         <MultiSelect label="Type" options={typeOptions} selected={filter.issueTypes} onChange={(v) => set('issueTypes', v)} {...negProps('issueTypes')} />

@@ -1,7 +1,8 @@
 # Features
 
 ## List view
-- **Structured filters** that compile to JQL: involvement (assigned / reported / watching), assignee,
+- **Structured filters** that compile to JQL: involvement (assigned / reported / watching), assignee
+  (one or several: me, unassigned, named people),
   project, status or status category, issue type, epic, sprint (active / future / named / none),
   labels (any / all), components, Tempo account, text, updated within N days, unresolved only, sort field and direction.
   Filtering on an epic lists the epic itself too, even when the other filters would leave it out.
@@ -83,7 +84,7 @@ parent. Large selections are split into requests and progress is shown per reque
   the sprint goal, kanban boards show open work plus recently resolved.
 - **Drag a card to another column** to transition it (into that column's first status); drag onto
   a card in the same column to re-rank.
-- Client-side filters: text, assignee (defaults to you), epic, labels, components and Tempo
+- Client-side filters: text, assignee (one or several, defaults to you), epic, labels, components and Tempo
   account, the last four with "is not".
   All but text and epic are kept when you switch views; the board you picked and the assignee are
   also remembered across reloads and restarts.

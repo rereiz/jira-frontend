@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BoardConfig, Issue, Status, Transition } from './api'
-import { boardEpics, matchesQuick, parseHiddenColumns, pickTransition, placeIssues, toggleColumn } from './board'
+import { boardEpics, matchesQuick, parseBoardAssignees, parseHiddenColumns, pickTransition, placeIssues, toggleColumn } from './board'
 
 const status = (id: string, name: string): Status => ({ id, name, statusCategory: { key: 'new', name: 'To Do', colorName: 'x' } })
 const issue = (key: string, statusId: string, extra: Partial<Issue['fields']> = {}) =>
@@ -33,16 +33,30 @@ describe('pickTransition', () => {
 
 describe('matchesQuick', () => {
   const i = issue('ABC-1', '1', { summary: 'Fix login', labels: ['SRE'], assignee: { accountId: 'me', displayName: 'Me' } })
-  const q = (over: Partial<Parameters<typeof matchesQuick>[1]>) => ({ text: '', assignee: 'any', epics: [], labels: [], ...over })
+  const q = (over: Partial<Parameters<typeof matchesQuick>[1]>) => ({ text: '', assignees: [], epics: [], labels: [], ...over })
   it('filters by text across key, summary, labels and by assignee', () => {
     expect(matchesQuick(i, q({ text: 'login' }))).toBe(true)
     expect(matchesQuick(i, q({ text: 'sre' }))).toBe(true)
     expect(matchesQuick(i, q({ text: 'abc-1' }))).toBe(true)
     expect(matchesQuick(i, q({ text: 'nope' }))).toBe(false)
-    expect(matchesQuick(i, q({ assignee: 'other' }))).toBe(false)
-    expect(matchesQuick(i, q({ assignee: 'me' }))).toBe(true)
-    expect(matchesQuick(i, q({ assignee: 'unassigned' }))).toBe(false)
-    expect(matchesQuick(issue('ABC-2', '1'), q({ assignee: 'unassigned' }))).toBe(true)
+    expect(matchesQuick(i, q({ assignees: ['other'] }))).toBe(false)
+    expect(matchesQuick(i, q({ assignees: ['me'] }))).toBe(true)
+    expect(matchesQuick(i, q({ assignees: ['unassigned'] }))).toBe(false)
+    expect(matchesQuick(issue('ABC-2', '1'), q({ assignees: ['unassigned'] }))).toBe(true)
+  })
+  it('several assignees: any of them, e.g. me and unassigned', () => {
+    const both = q({ assignees: ['me', 'unassigned'] })
+    expect(matchesQuick(i, both)).toBe(true)
+    expect(matchesQuick(issue('ABC-2', '1'), both)).toBe(true)
+    expect(matchesQuick(issue('ABC-7', '1', { assignee: { accountId: 'other', displayName: 'O' } }), both)).toBe(false)
+  })
+  it('reads the remembered board assignees, including the old single value', () => {
+    expect(parseBoardAssignees(null)).toBeUndefined()
+    expect(parseBoardAssignees('["a","unassigned"]')).toEqual(['a', 'unassigned'])
+    expect(parseBoardAssignees('[]')).toEqual([])
+    expect(parseBoardAssignees('any')).toEqual([])
+    expect(parseBoardAssignees('unassigned')).toEqual(['unassigned'])
+    expect(parseBoardAssignees('70121:abc')).toEqual(['70121:abc'])
   })
   it('filters by epic (parent key or none) and labels (any of)', () => {
     const withEpic = issue('ABC-3', '1', { parent: { id: '1', key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a'] })

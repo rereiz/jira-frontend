@@ -1,4 +1,4 @@
-import { defaultFilter, type FilterState } from './jql'
+import { assigneeList, defaultFilter, type FilterState } from './jql'
 
 const KEY = 'jira-front.views'
 
@@ -20,7 +20,8 @@ export function filterFromUrl(): FilterState | null {
   const raw = new URLSearchParams(location.search).get('f')
   if (!raw) return null
   try {
-    return { ...defaultFilter, ...JSON.parse(raw) }
+    const f: FilterState = { ...defaultFilter, ...JSON.parse(raw) }
+    return { ...f, assignee: assigneeList(f.assignee) }
   } catch {
     return null
   }

@@ -32,7 +32,7 @@ export function pickTransition(transitions: Transition[], targetStatusIds: strin
 
 export type QuickFilter = {
   text: string
-  assignee: string // 'any' | 'unassigned' | accountId
+  assignees: string[] // any of: 'unassigned' or an accountId; empty = anyone
   epics: string[] // parent keys; 'none' = no parent; empty = any
   labels: string[] // any of, case-insensitive; empty = any
   epicsNot?: boolean // exclude the selected epics instead
@@ -56,9 +56,8 @@ export function boardEpics(issues: Issue[]): { epics: Map<string, string>; epicO
 }
 
 /** Client-side quick filter for cards. */
-export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epicsNot = false, labelsNot = false, components = [], componentsNot = false, accounts = [], accountsNot = false, accountField, epicOf = (i) => i.fields.parent?.key }: QuickFilter): boolean {
-  const a = issue.fields.assignee?.accountId
-  if (assignee === 'unassigned' ? a !== undefined : assignee !== 'any' && a !== assignee) return false
+export function matchesQuick(issue: Issue, { text, assignees, epics, labels, epicsNot = false, labelsNot = false, components = [], componentsNot = false, accounts = [], accountsNot = false, accountField, epicOf = (i) => i.fields.parent?.key }: QuickFilter): boolean {
+  if (assignees.length && !assignees.includes(issue.fields.assignee?.accountId ?? 'unassigned')) return false
   const parent = epicOf(issue)
   // "not" flips the match: a card is kept when its epic, or none of its labels, is among the selected.
   if (epics.length && (parent ? epics.includes(parent) : epics.includes('none')) === epicsNot) return false
@@ -75,6 +74,17 @@ export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epic
   if (!q) return true
   const f = issue.fields
   return [issue.key, f.summary, f.assignee?.displayName ?? '', ...f.labels, f.parent?.fields.summary ?? ''].some((s) => s.toLowerCase().includes(q))
+}
+
+/** The board's remembered assignee filter; undefined = never chosen. Older versions stored one value
+ *  ('any', 'unassigned' or an accountId) instead of a list. */
+export function parseBoardAssignees(raw: string | null): string[] | undefined {
+  if (!raw) return undefined
+  try {
+    const v = JSON.parse(raw)
+    if (Array.isArray(v)) return v.filter((x) => typeof x === 'string')
+  } catch { /* the old single value */ }
+  return raw === 'any' ? [] : [raw]
 }
 
 /** Board columns the user has hidden, by board id → column names. Personal, kept in this browser. */

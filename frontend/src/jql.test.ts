@@ -114,11 +114,18 @@ describe('toJql', () => {
   })
 
   it('assignee variants', () => {
-    expect(toJql(f({ assignee: 'me' })).jql).toBe('assignee = currentUser() ORDER BY updated DESC')
-    expect(toJql(f({ assignee: 'unassigned' })).jql).toBe('assignee is EMPTY ORDER BY updated DESC')
-    expect(toJql(f({ assignee: { accountId: '70121:abc', displayName: 'T' } })).jql).toBe(
-      'assignee = "70121:abc" ORDER BY updated DESC',
+    expect(toJql(f({ assignee: ['me'] })).jql).toBe('assignee = currentUser() ORDER BY updated DESC')
+    expect(toJql(f({ assignee: ['unassigned'] })).jql).toBe('assignee is EMPTY ORDER BY updated DESC')
+    expect(toJql(f({ assignee: [{ accountId: '70121:abc', displayName: 'T' }] })).jql).toBe('assignee = "70121:abc" ORDER BY updated DESC')
+    expect(toJql(f({ assignee: ['me', 'unassigned'] })).jql).toBe('(assignee = currentUser() OR assignee is EMPTY) ORDER BY updated DESC')
+    expect(toJql(f({ projects: ['ABC'], assignee: ['me', { accountId: 'a', displayName: 'A' }, { accountId: 'b', displayName: 'B' }] })).jql).toBe(
+      'assignee in (currentUser(), "a", "b") AND project in ("ABC") ORDER BY updated DESC',
     )
+    expect(toJql(f({ assignee: [] })).bounded).toBe(false)
+    // views saved before several assignees could be chosen
+    expect(toJql(f({ assignee: 'me' })).jql).toBe('assignee = currentUser() ORDER BY updated DESC')
+    expect(toJql(f({ assignee: { accountId: '70121:abc', displayName: 'T' } })).jql).toBe('assignee = "70121:abc" ORDER BY updated DESC')
+    expect(toJql(f({ assignee: 'any' })).bounded).toBe(false)
   })
 
   it('falls back to a bounded query when nothing restricts the result', () => {
