@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BoardConfig, Issue, Status, Transition } from './api'
-import { matchesQuick, parseHiddenColumns, pickTransition, placeIssues, toggleColumn } from './board'
+import { boardEpics, matchesQuick, parseHiddenColumns, pickTransition, placeIssues, toggleColumn } from './board'
 
 const status = (id: string, name: string): Status => ({ id, name, statusCategory: { key: 'new', name: 'To Do', colorName: 'x' } })
 const issue = (key: string, statusId: string, extra: Partial<Issue['fields']> = {}) =>
@@ -67,6 +67,17 @@ describe('matchesQuick', () => {
     expect(matchesQuick(bare, q({ accounts: ['2'], accountField: 'customfield_1' }))).toBe(false)
     expect(matchesQuick(c, q({ accounts: ['2'], accountsNot: true, accountField: 'customfield_1' }))).toBe(false)
     expect(matchesQuick(bare, q({ accounts: ['2'], accountsNot: true, accountField: 'customfield_1' }))).toBe(true)
+  })
+  it('a subtask counts under its story\'s epic; stories are not offered as epics', () => {
+    const par = (key: string, summary: string) => ({ id: key, key, fields: { summary, issuetype: { id: 'x', name: 'x' } } })
+    const story = issue('S-1', '1', { parent: par('E-1', 'Epic one') })
+    const sub = issue('S-2', '1', { parent: par('S-1', 'Story'), issuetype: { id: 's', name: 'Sub-task', subtask: true } })
+    const orphan = issue('S-3', '1', { parent: par('S-9', 'Elsewhere'), issuetype: { id: 's', name: 'Sub-task', subtask: true } })
+    const { epics, epicOf } = boardEpics([story, sub, orphan])
+    expect([...epics]).toEqual([['E-1', 'Epic one']])
+    expect(matchesQuick(sub, q({ epics: ['E-1'], epicOf }))).toBe(true)
+    expect(matchesQuick(sub, q({ epics: ['none'], epicOf }))).toBe(false)
+    expect(matchesQuick(orphan, q({ epics: ['none'], epicOf }))).toBe(true)
   })
   it('negates epic and labels: excludes matching cards, keeps the rest', () => {
     const withEpic = issue('ABC-3', '1', { parent: { id: '1', key: 'E-1', fields: { summary: 'Epic', issuetype: { id: 'x', name: 'Epic' } } }, labels: ['a', 'b'] })

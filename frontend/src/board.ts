@@ -42,13 +42,24 @@ export type QuickFilter = {
   accounts?: string[] // Tempo account ids; empty = any
   accountsNot?: boolean
   accountField?: string // id of the Tempo Account field
+  epicOf?: (issue: Issue) => string | undefined // the card's epic; defaults to its parent
+}
+
+/** Epic of each card: a subtask's parent is its story, so it takes that story's epic (none when the story
+ *  is not among `issues`). Returns the epics as key → summary and the lookup for matchesQuick. */
+export function boardEpics(issues: Issue[]): { epics: Map<string, string>; epicOf: (issue: Issue) => string | undefined } {
+  const byKey = new Map(issues.map((i) => [i.key, i]))
+  const epicParent = (i: Issue) => (i.fields.issuetype?.subtask ? byKey.get(i.fields.parent?.key ?? '')?.fields.parent : i.fields.parent)
+  const epics = new Map<string, string>()
+  for (const i of issues) { const p = epicParent(i); if (p) epics.set(p.key, p.fields.summary) }
+  return { epics, epicOf: (i) => epicParent(i)?.key }
 }
 
 /** Client-side quick filter for cards. */
-export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epicsNot = false, labelsNot = false, components = [], componentsNot = false, accounts = [], accountsNot = false, accountField }: QuickFilter): boolean {
+export function matchesQuick(issue: Issue, { text, assignee, epics, labels, epicsNot = false, labelsNot = false, components = [], componentsNot = false, accounts = [], accountsNot = false, accountField, epicOf = (i) => i.fields.parent?.key }: QuickFilter): boolean {
   const a = issue.fields.assignee?.accountId
   if (assignee === 'unassigned' ? a !== undefined : assignee !== 'any' && a !== assignee) return false
-  const parent = issue.fields.parent?.key
+  const parent = epicOf(issue)
   // "not" flips the match: a card is kept when its epic, or none of its labels, is among the selected.
   if (epics.length && (parent ? epics.includes(parent) : epics.includes('none')) === epicsNot) return false
   if (labels.length) {

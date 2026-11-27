@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { copyText } from '../prompt'
 import { accountField, doTransition, fetchBoardConfig, fetchBoardIssues, fetchBoards, fetchBoardSprints, fetchTransitions, rankIssues, type Issue, type Meta, type RankPlan } from '../api'
-import { loadHiddenColumns, matchesQuick, pickTransition, placeIssues, saveHiddenColumns, toggleColumn } from '../board'
+import { boardEpics, loadHiddenColumns, matchesQuick, pickTransition, placeIssues, saveHiddenColumns, toggleColumn } from '../board'
 import { cardColor, type CardColor } from '../cardcolor'
 import { refreshAfterEdit } from '../refresh'
 import MultiSelect from './MultiSelect'
@@ -90,12 +90,13 @@ export default function Board({ meta, sprintField, boardId, onBoardChange, selec
       }
     }
   }
-  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, labels, epicsNot, labelsNot: quick.labelsNot, components: quick.components, componentsNot: quick.componentsNot, accounts: quick.accounts, accountsNot: quick.accountsNot, accountField: accountId }))
+  const board = boardEpics(issues.data ?? [])
+  const visible = (list: Issue[]) => list.filter((i) => matchesQuick(i, { text, assignee, epics, epicOf: board.epicOf, labels, epicsNot, labelsNot: quick.labelsNot, components: quick.components, componentsNot: quick.componentsNot, accounts: quick.accounts, accountsNot: quick.accountsNot, accountField: accountId }))
   const me = meta.myself.accountId
   const all = issues.data ?? []
   const epicOptions = [
     { value: 'none', label: 'No epic' },
-    ...[...new Map(all.flatMap((i) => (i.fields.parent ? [[i.fields.parent.key, i.fields.parent.fields.summary]] : [])) as [string, string][])]
+    ...[...board.epics]
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([key, summary]) => ({ value: key, label: summary })),
   ]
