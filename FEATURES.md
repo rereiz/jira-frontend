@@ -27,7 +27,8 @@
   `n` new issue, `/` focus text search, `Esc` close, `?` shows this list in the app.
 
 ## Issue panel
-- Fields, sprint, parent epic, labels, rendered description and comments (Jira's own HTML).
+- Fields (parent, components, Tempo account, due date, original estimate, time remaining), sprint,
+  labels, rendered description and comments (Jira's own HTML).
 - **Relations**: where the ticket sits (epic › story › this), its children (an epic's issues or a
   ticket's subtasks, with done counts) and its issue links grouped as they read from this ticket
   ("is blocked by" first, open blockers highlighted). Click any of them to open it in the panel.

@@ -205,9 +205,10 @@ button.primary.danger { background: var(--danger); border-color: var(--danger); 
 .panel > header > a:first-child, .panel > header > strong { font-weight: 700; font-size: 14px; color: var(--fg-strong); }
 .panel > header .link { margin-left: auto; font-size: 16px; color: var(--muted); }
 .panel h2 { font-size: 18px; line-height: 1.3; font-weight: 650; color: var(--fg-strong); margin: 0 0 14px; }
-.panel dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; margin: 0 0 14px; align-items: center; }
+.panel dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; margin: 0 0 14px; align-items: center; }
 .panel dt { color: var(--muted); }
 .panel dd { margin: 0; min-width: 0; }
+.panel dd button.link { text-align: left; padding: 0; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 20px 0 8px; border-top: 1px solid var(--line); padding-top: 14px; }
 .action { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .action select, .action input { height: 26px; }

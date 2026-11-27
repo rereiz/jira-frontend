@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { fetchComments, fetchIssue, type Meta, type Sprint } from '../api'
+import { accountField, fetchComments, fetchIssue, type Meta, type Sprint, type TimeTracking as TT } from '../api'
 import { adfToText } from '../adf'
 import { copyText } from '../prompt'
 import ClaudeLauncher from './ClaudeLauncher'
@@ -40,6 +40,10 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
   if (issue.error || !issue.data) return <aside className="panel"><p className="error">{String(issue.error)}</p></aside>
   const f = issue.data.fields
   const sprints = (sprintField ? (f[sprintField] as Sprint[] | null) : null) ?? []
+  const accountId = accountField(meta)?.id
+  const account = accountId ? (f[accountId] as { value?: string } | null) : null
+  const due = f.duedate as string | null | undefined
+  const tt = (f.timetracking ?? {}) as TT
 
   return (
     <aside className="panel">
@@ -57,11 +61,17 @@ export default function IssuePanel({ issueKey, onClose, sprintField, site, meta,
       <h2>{f.summary}</h2>
       <dl>
         <dt>Type</dt><dd>{f.issuetype.name} {f.issuetype.subtask && <ConvertSubtasks issues={[issue.data]} notify={false} />}</dd>
+        <dt>Parent</dt><dd>{f.parent ? <button type="button" className="link" onClick={() => onOpen(f.parent!.key)}>{f.parent.key} · {f.parent.fields.summary}</button> : '—'}</dd>
         <dt>Assignee</dt><dd><AssigneeSelect issue={issue.data} meta={meta} /></dd>
         <dt>Reporter</dt><dd>{f.reporter?.displayName}</dd>
         <dt>Priority</dt><dd>{f.priority?.name}</dd>
         {sprintField ? <><dt>Sprint</dt><dd><SprintSelect issue={issue.data} sprintField={sprintField} /></dd></> : sprints.length > 0 && <><dt>Sprint</dt><dd>{sprints.map((s) => s.name).join(', ')}</dd></>}
         <dt>Labels</dt><dd><LabelEditor issue={issue.data} meta={meta} /></dd>
+        <dt>Components</dt><dd>{f.components?.map((c) => c.name).join(', ') || '—'}</dd>
+        {accountId && <><dt>Account</dt><dd>{account?.value ?? '—'}</dd></>}
+        <dt>Due date</dt><dd>{due ? new Date(`${due}T00:00:00`).toLocaleDateString() : '—'}</dd>
+        <dt>Original estimate</dt><dd>{tt.originalEstimate ?? '—'}</dd>
+        <dt>Time remaining</dt><dd>{tt.remainingEstimate ?? '—'}</dd>
         <dt>Created</dt><dd title={new Date(f.created).toLocaleString()}>{ago(f.created)} ago</dd>
         <dt>Updated</dt><dd title={new Date(f.updated).toLocaleString()}>{ago(f.updated)} ago</dd>
       </dl>
